@@ -24,9 +24,17 @@ function rtsphelper_services()
     return $services;
 }
 
-/*
- * PENDIENTE (verificar contra la API de firewall de OPNsense 26.7):
- *   - registrar la regla pf única con `divert-to 127.0.0.1 port <port>` para
- *     TCP/554 (y el puerto RTSP de Movistar) desde las interfaces de decos;
- *   - registrar el ancla "rtsphelper" donde cargará el ayudante las aperturas.
+/**
+ * Registra el ancla "rtsphelper" para reglas rdr y de filtrado. El ayudante
+ * carga en ella la interceptación de TCP/554 y las aperturas (igual que el
+ * plugin original, probado en OPNsense 26.x).
  */
+function rtsphelper_firewall($fw)
+{
+    $mdl = new \OPNsense\RtspHelper\RtspHelper();
+    if ((string)$mdl->general->enabled != '1') {
+        return;
+    }
+    $fw->registerAnchor('rtsphelper', 'rdr');
+    $fw->registerAnchor('rtsphelper', 'fw');
+}

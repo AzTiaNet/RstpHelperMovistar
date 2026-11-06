@@ -1,9 +1,9 @@
-"""Proxy RTSP asíncrono (esqueleto funcional).
+"""Proxy RTSP asíncrono.
 
-Recibe conexiones desviadas por pf (`divert-to`); el destino original se obtiene
-con getsockname(), así que no hay que expandir rangos de IP. Reenvía los bytes
-sin modificarlos y, en paralelo, interpreta SETUP/TEARDOWN para abrir y cerrar
-aperturas mínimas.
+pf redirige aquí todo el RTSP (TCP/554) de las LAN; el destino original lo da el
+ayudante consultando la tabla de estados (o getsockname() si se usa divert-to).
+No hay lista de servidores ni de decos: se detectan solos. Reenvía los bytes sin
+modificarlos e interpreta SETUP/TEARDOWN para abrir y cerrar aperturas mínimas.
 """
 from __future__ import annotations
 
@@ -19,15 +19,19 @@ CONNECT_TIMEOUT = 5.0
 
 
 class NullPf:
-    """Sustituto hasta que exista el ayudante real con pfctl."""
+    """Sustituto sin ayudante (desarrollo)."""
 
     def sync(self, table: PinholeTable) -> None:
         log.info("pf sync (simulado): %d aperturas", len(table.active()))
 
+    async def lookup(self, client_ip, client_port):
+        return None
+
 
 class Connection:
-    def __init__(self, deco_ip: str, server_ip: str, table: PinholeTable, pf) -> None:
+    def __init__(self, deco_ip: str, server_ip: str, table: PinholeTable, pf, allowed: bool = True) -> None:
         self.deco_ip, self.server_ip, self.table, self.pf = deco_ip, server_ip, table, pf
+        self.allowed = allowed  # deco aprobado: si no, se reenvía pero no se abren puertos
         self.pending: dict[int, list[Transport]] = {}  # CSeq -> Transport de la petición
         self.req_parser, self.resp_parser = RtspParser(), RtspParser()
         self.broken = False
@@ -54,6 +58,9 @@ class Connection:
                 if msg.is_request or msg.status != 200 or msg.cseq not in self.pending:
                     continue
                 requested = self.pending.pop(msg.cseq)
+                if not self.allowed:
+                    log.info("deco %s pendiente de aprobar: SETUP sin aperturas", self.deco_ip)
+                    continue
                 answered = parse_transport(msg.headers.get("transport", ""))
                 for spec in answered or requested:
                     # Puertos UDP del deco; origen: IP del servidor (o `source` si lo indica).
@@ -64,6 +71,10 @@ class Connection:
                         continue
                     for port in range(ports[0], ports[1] + 1):
                         key = PinholeKey(spec.source or self.server_ip, self.deco_ip, port)
+                        clash = self.table.conflict(key)
+                        if clash:
+                            log.warning("choque de puertos: %s ya usado por %s", key, clash.deco_ip)
+                            continue
                         if self.table.touch(key, msg.session_id):
                             log.info("apertura %s", key)
                 self.pf.sync(self.table)
@@ -88,11 +99,19 @@ async def _pipe(reader, writer, on_data) -> None:
         writer.close()
 
 
-async def handle(reader, writer, table: PinholeTable, pf, upstream=None) -> None:
-    # `upstream` solo se usa en pruebas (sin pf no hay divert-to).
-    sock = writer.get_extra_info("socket")
-    server_ip, server_port = upstream or sock.getsockname()[:2]  # destino original (divert-to)
-    deco_ip = writer.get_extra_info("peername")[0]
+async def handle(reader, writer, table: PinholeTable, pf, upstream=None, decos=None) -> None:
+    # `upstream` solo se usa en pruebas.
+    deco_ip, deco_port = writer.get_extra_info("peername")[:2]
+    target = upstream or await pf.lookup(deco_ip, deco_port)
+    if target is None:  # sin rdr encontrada: puede ser divert-to (destino = socket local)
+        local = writer.get_extra_info("socket").getsockname()[:2]
+        if local[0].startswith("127."):
+            log.warning("sin destino original para %s:%s; se cierra", deco_ip, deco_port)
+            writer.close()
+            return
+        target = local
+    server_ip, server_port = target
+    allowed = decos.seen(deco_ip) if decos else True
     try:
         up_reader, up_writer = await asyncio.wait_for(
             asyncio.open_connection(server_ip, server_port), CONNECT_TIMEOUT
@@ -101,7 +120,7 @@ async def handle(reader, writer, table: PinholeTable, pf, upstream=None) -> None
         log.warning("no se pudo conectar con %s:%s: %s", server_ip, server_port, exc)
         writer.close()
         return
-    conn = Connection(deco_ip, server_ip, table, pf)
+    conn = Connection(deco_ip, server_ip, table, pf, allowed)
     await asyncio.gather(
         _pipe(reader, up_writer, conn.on_client_data),
         _pipe(up_reader, writer, conn.on_server_data),
@@ -115,9 +134,9 @@ async def reaper(table: PinholeTable, pf, every: float = 5.0) -> None:
             pf.sync(table)
 
 
-async def serve(host: str, port: int, idle_timeout: float, pf=None) -> None:
+async def serve(host: str, port: int, idle_timeout: float, pf=None, decos=None) -> None:
     table, pf = PinholeTable(idle_timeout), pf or NullPf()
-    server = await asyncio.start_server(lambda r, w: handle(r, w, table, pf), host, port)
+    server = await asyncio.start_server(lambda r, w: handle(r, w, table, pf, decos=decos), host, port)
     log.info("escuchando en %s:%s", host, port)
     async with server:
         await asyncio.gather(server.serve_forever(), reaper(table, pf))

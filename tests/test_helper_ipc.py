@@ -24,7 +24,8 @@ class HelperIpcTests(unittest.IsolatedAsyncioTestCase):
         self.loaded = []
 
         def apply(pinholes):
-            self.loaded.append(pf_helper.sync("igb1", pinholes, SERVER_NETS, DECO_NETS, dry_run=True))
+            topo = pf_helper.Topology("igb1", ("igb0",), 8554, tuple(SERVER_NETS), tuple(DECO_NETS))
+            self.loaded.append(pf_helper.sync(topo, pinholes, dry_run=True))
 
         self.server = await serve_helper(self.path, apply)
 
@@ -53,7 +54,7 @@ class HelperIpcTests(unittest.IsolatedAsyncioTestCase):
         pf = HelperPf(self.path)
         pf.sync(self.table())
         await pf.flush()
-        self.assertEqual(self.loaded[-1], "")
+        self.assertNotIn("udp", self.loaded[-1])  # solo queda la interceptación genérica
 
     async def test_rejects_ips_outside_allowed_nets(self):
         pf = HelperPf(self.path)

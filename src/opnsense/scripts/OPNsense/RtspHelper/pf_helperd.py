@@ -1,12 +1,13 @@
 #!/usr/local/bin/python3
-"""Ayudante pf (root). Escucha en un socket unix y carga el ancla `rtsphelper`.
+"""Ayudante pf (root). Escucha en un socket unix, carga el ancla `rtsphelper`
+y resuelve destinos originales en la tabla de estados.
 
-Por seguridad arranca en modo simulación (`apply = no`): solo registra en el
-log las reglas que cargaría. Hay que activarlo explícitamente en la config.
+Sin rutas: la interfaz IPTV se detecta por su dirección 10.64.0.0/10 y las redes
+de decos son las de las interfaces LAN elegidas. Arranca en simulación
+(`apply = no`): solo registra las reglas que cargaría.
 """
 import asyncio
 import configparser
-import functools
 import grp
 import logging
 import logging.handlers
@@ -22,10 +23,32 @@ CONF = os.environ.get("RTSPHELPER_CONF", "/usr/local/etc/rtsphelper/rtsphelper.c
 log = logging.getLogger("rtsphelper")
 
 
+def topology(cfg) -> pf_helper.Topology:
+    section = cfg["helper"]
+    ifaces = pf_helper.read_ifconfig()
+    iptv = section.get("iptv_if", "auto").strip()
+    if iptv in ("", "auto"):
+        iptv = pf_helper.detect_iptv_iface(ifaces)
+        if not iptv:
+            raise SystemExit("no se encuentra la interfaz IPTV (10.64.0.0/10); indícala a mano")
+        log.info("interfaz IPTV detectada: %s", iptv)
+    lans = tuple(i.strip() for i in section.get("lan_ifs", "").split(",") if i.strip())
+    if not lans:
+        raise SystemExit("no hay interfaces de decos (LAN) configuradas")
+    deco_nets = tuple(pf_helper.nets_of(ifaces, lans))
+    log.info("redes de decos: %s", ", ".join(map(str, deco_nets)) or "ninguna")
+    return pf_helper.Topology(
+        iptv_if=iptv,
+        lan_ifs=lans,
+        proxy_port=cfg.getint("general", "port", fallback=8554),
+        server_nets=tuple(pf_helper.parse_nets(section.get("server_nets", "172.16.0.0/12"))),
+        deco_nets=deco_nets,
+    )
+
+
 async def main() -> None:
     cfg = configparser.ConfigParser()
     cfg.read(CONF)
-    section = cfg["helper"]
     handler = (
         logging.StreamHandler()
         if os.environ.get("RTSPHELPER_STDERR")
@@ -35,20 +58,22 @@ async def main() -> None:
     log.addHandler(handler)
     log.setLevel("INFO")
 
-    iface = section["iface"]
-    server_nets = pf_helper.parse_nets(section.get("server_nets", "172.26.0.0/16"))
-    deco_nets = pf_helper.parse_nets(section["deco_nets"])
-    dry_run = not section.getboolean("apply", fallback=False)
+    topo = topology(cfg)
+    dry_run = not cfg["helper"].getboolean("apply", fallback=False)
     if dry_run:
         log.warning("modo simulación: no se cargará nada en pf (apply = no)")
 
     def apply(pinholes):
-        rules = pf_helper.sync(iface, pinholes, server_nets, deco_nets, dry_run=dry_run)
+        rules = pf_helper.sync(topo, pinholes, dry_run=dry_run)
         log.info("ancla %s: %d aperturas%s", pf_helper.ANCHOR, len(pinholes), " (simulado)" if dry_run else "")
         log.debug("reglas:\n%s", rules)
 
-    gid = grp.getgrnam(section.get("group", "_rtsphelper")).gr_gid
-    server = await serve_helper(section.get("socket", "/var/run/rtsphelper/helper.sock"), apply, gid)
+    def lookup(ip, port):
+        return pf_helper.lookup(ip, port, topo.proxy_port)
+
+    apply([])  # carga la interceptación genérica sin aperturas
+    gid = grp.getgrnam(cfg["helper"].get("group", "_rtsphelper")).gr_gid
+    server = await serve_helper(cfg["helper"].get("socket", "/var/run/rtsphelper/helper.sock"), apply, lookup, gid)
     async with server:
         await server.serve_forever()
 
