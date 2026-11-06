@@ -20,9 +20,17 @@ deco (LAN) ──RTSP──▶ pf: divert-to 127.0.0.1:<port> ──▶ proxy as
 |---|---|
 | Parser RTSP (`rtsp.py`) | hecho + tests |
 | Tabla de aperturas (`policy.py`) | hecho + tests |
-| Render/validación pf (`pf_helper.py`) | hecho + tests; falta transporte proxy→ayudante |
+| Render/validación pf (`pf_helper.py`) | hecho + tests; redes permitidas fijadas por el ayudante |
+| Transporte proxy→ayudante (`helper_ipc.py`, `pf_helperd.py`) | hecho + tests; el ayudante arranca en simulación (`apply = no`) |
 | Proxy (`proxy.py`) | funcional contra servidor simulado (test e2e); sin probar con pf real |
 | Plugin MVC (modelo, API, vistas, configd) | esqueleto sin probar en OPNsense |
-| Regla `divert-to` y ancla en OPNsense | pendiente (`plugins.inc`) |
+| Regla de desvío y ancla en OPNsense | pendiente; **riesgo de diseño**, ver abajo |
 | Detección de decos, aprobación, widget | pendiente |
 | Empaquetado `.pkg` / CI | pendiente |
+
+## Riesgo de diseño: `divert-to` en OPNsense
+
+Obtener el destino original con `getsockname()` solo funciona con `divert-to`, que es de OpenBSD.
+En FreeBSD/OPNsense los proxies transparentes usan `rdr` y consultan `DIOCNATLOOK` en `/dev/pf` (root).
+Hay que comprobar en el OPNsense real (con permiso) si `divert-to` funciona; si no, el destino original
+lo resolvería el ayudante root (que ya existe) y se lo daría al proxy sin root.

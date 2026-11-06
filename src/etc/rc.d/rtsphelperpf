@@ -1,0 +1,19 @@
+#!/bin/sh
+
+# PROVIDE: rtsphelperpf
+# REQUIRE: LOGIN
+# BEFORE: rtsphelper
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name="rtsphelperpf"
+rcvar="rtsphelperpf_enable"
+pidfile="/var/run/${name}.pid"
+command="/usr/sbin/daemon"
+command_args="-f -P ${pidfile} /usr/local/bin/python3 /usr/local/opnsense/scripts/OPNsense/RtspHelper/pf_helperd.py"
+
+load_rc_config ${name}
+: ${rtsphelperpf_enable:="NO"}
+
+run_rc_command "$1"
