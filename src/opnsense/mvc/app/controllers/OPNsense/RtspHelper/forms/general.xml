@@ -1,0 +1,40 @@
+<form>
+    <field>
+        <id>general.enabled</id>
+        <label>Activar</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>general.interfaces</id>
+        <label>Interfaces de decos (LAN)</label>
+        <type>select_multiple</type>
+        <help>Interfaces donde se desvían las conexiones RTSP de los decos.</help>
+    </field>
+    <field>
+        <id>general.port</id>
+        <label>Puerto del proxy local</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.idle_timeout</id>
+        <label>Caducidad por inactividad (s)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.discovery_mode</id>
+        <label>Detección de decos</label>
+        <type>dropdown</type>
+        <help>Pendiente de aprobar: el deco se aprueba con un clic y queda fijado por MAC e IP.</help>
+    </field>
+    <field>
+        <id>general.auto_interfaces</id>
+        <label>Interfaces con modo automático</label>
+        <type>select_multiple</type>
+        <help>Solo se usa en modo Automático.</help>
+    </field>
+    <field>
+        <id>general.log_level</id>
+        <label>Nivel de log</label>
+        <type>dropdown</type>
+    </field>
+</form>
