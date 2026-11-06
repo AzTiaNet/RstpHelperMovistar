@@ -39,6 +39,13 @@ class PinholeTable:
             self._by_session.setdefault(session, set()).add(key)
         return is_new
 
+    def renew_session(self, session: str) -> int:
+        """Keepalive de la sesión (GET_PARAMETER, OPTIONS...): renueva sus aperturas."""
+        keys = [k for k in self._by_session.get(session, ()) if k in self._expiry]
+        for key in keys:
+            self._expiry[key] = self._clock() + self.idle_timeout
+        return len(keys)
+
     def remove(self, key: PinholeKey) -> bool:
         for keys in self._by_session.values():
             keys.discard(key)

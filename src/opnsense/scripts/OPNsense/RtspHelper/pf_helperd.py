@@ -67,7 +67,7 @@ async def main() -> None:
     def apply(pinholes):
         rules = pf_helper.sync(topo, pinholes, dry_run=dry_run)
         log.info("ancla %s: %d aperturas%s", pf_helper.ANCHOR, len(pinholes), " (simulado)" if dry_run else "")
-        log.debug("reglas:\n%s", rules)
+        (log.info if dry_run else log.debug)("reglas:\n%s", rules)
 
     def lookup(ip, port):
         return pf_helper.lookup(ip, port, topo.proxy_port)

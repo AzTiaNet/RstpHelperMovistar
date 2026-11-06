@@ -31,6 +31,17 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(table.expire(), [KEY])
         self.assertEqual(table.active(), [])
 
+    def test_keepalive_renews_session(self):
+        clock = Clock()
+        table = PinholeTable(60, clock)
+        table.touch(KEY, "S1")
+        for t in (50, 100, 150):  # keepalive cada 50 s: no caduca
+            clock.now = t
+            self.assertEqual(table.renew_session("S1"), 1)
+            self.assertEqual(table.expire(), [])
+        clock.now = 211
+        self.assertEqual(table.expire(), [KEY])
+
     def test_teardown_removes_session(self):
         table = PinholeTable(60, Clock())
         table.touch(KEY, "S1")

@@ -41,6 +41,8 @@ class Connection:
             return
         try:
             for msg in self.req_parser.feed(data):
+                if msg.session_id and msg.method != "TEARDOWN":
+                    self.table.renew_session(msg.session_id)  # keepalive del deco
                 if msg.method == "SETUP" and msg.cseq is not None and "transport" in msg.headers:
                     self.pending[msg.cseq] = parse_transport(msg.headers["transport"])
                 elif msg.method == "TEARDOWN" and msg.session_id:
