@@ -11,6 +11,12 @@
         <help>Interfaces donde se desvían las conexiones RTSP de los decos.</help>
     </field>
     <field>
+        <id>general.iptv_interface</id>
+        <label>Interfaz IPTV</label>
+        <type>dropdown</type>
+        <help>Vacío: se detecta sola (dirección 10.64.0.0/10).</help>
+    </field>
+    <field>
         <id>general.port</id>
         <label>Puerto del proxy local</label>
         <type>text</type>

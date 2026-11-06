@@ -15,6 +15,9 @@
                     <enable>/^(?!0).*$/</enable>
                 </filters>
             </interfaces>
+            <iptv_interface type="InterfaceField">
+                <Required>N</Required>
+            </iptv_interface>
             <port type="IntegerField">
                 <Default>8554</Default>
                 <MinimumValue>1024</MinimumValue>
