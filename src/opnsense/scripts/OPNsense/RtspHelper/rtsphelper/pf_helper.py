@@ -1,8 +1,10 @@
 """Ayudante mínimo con privilegios para pf (único componente que corre como root).
 
 Sin rutas configuradas:
-- Intercepta TODO el RTSP (TCP/554) que sale de las LAN de decos con una única
-  `rdr` hacia el proxy local; no hace falta lista de servidores.
+- Intercepta el RTSP (TCP/554) que sale de las LAN de decos hacia la red privada
+  de Movistar (172.16.0.0/12 por defecto) con una `rdr` hacia el proxy local; no
+  hace falta lista de servidores. Nunca intercepta destinos de redes propias
+  (cámaras, NVR...): esas quedan excluidas con `no rdr`.
 - El destino original de cada conexión se averigua en la tabla de estados de pf
   (`lookup`), así que el proxy no necesita root.
 - La interfaz IPTV y las redes LAN se detectan a partir de `ifconfig`.
@@ -80,6 +82,19 @@ def nets_of(ifaces, names) -> list[ipaddress.IPv4Network]:
     return [a.network for n in names for a in ifaces.get(n, [])]
 
 
+def local_nets(ifaces, exclude=()) -> list[ipaddress.IPv4Network]:
+    """Redes conectadas al router (sin loopback ni /32 de túneles y PPPoE)."""
+    nets = {
+        a.network for n, addrs in ifaces.items() if n not in exclude for a in addrs
+        if a.network.prefixlen < 32 and not a.ip.is_loopback
+    }
+    return sorted(nets)
+
+
+def _netlist(nets) -> str:
+    return "{ " + ", ".join(str(ipaddress.IPv4Network(n)) for n in nets) + " }"
+
+
 def read_ifconfig() -> dict:
     out = subprocess.run(["/sbin/ifconfig"], capture_output=True, text=True, timeout=10, check=True)
     return parse_ifconfig(out.stdout)
@@ -123,6 +138,7 @@ class Topology:
     proxy_port: int
     server_nets: tuple
     deco_nets: tuple
+    local_nets: tuple = ()  # redes de todas las interfaces propias (no se interceptan)
 
 
 def render_rules(topo: Topology, pinholes: list[dict]) -> str:
@@ -133,11 +149,16 @@ def render_rules(topo: Topology, pinholes: list[dict]) -> str:
     if len(pinholes) > MAX_PINHOLES:
         raise HelperError(f"demasiadas aperturas: {len(pinholes)}")
 
+    if not topo.server_nets:
+        raise HelperError("sin redes de servidores RTSP")
     rdr, filt, seen = [], [], {}
-    # 1) Interceptación genérica: todo RTSP saliente de las LAN va al proxy.
+    # 1) Interceptación genérica: RTSP de las LAN hacia la red de Movistar va al proxy,
+    #    salvo destinos en redes propias (cámaras, etc.), que siguen directos.
     for lan in lans:
+        if topo.local_nets:
+            rdr.append(f"no rdr on {lan} inet proto tcp from any to {_netlist(topo.local_nets)} port {RTSP_PORT}")
         rdr.append(
-            f"rdr on {lan} inet proto tcp from ({lan}:network) to ! ({lan}:network) "
+            f"rdr on {lan} inet proto tcp from ({lan}:network) to {_netlist(topo.server_nets)} "
             f"port {RTSP_PORT} -> 127.0.0.1 port {topo.proxy_port}"
         )
         filt.append(

@@ -39,7 +39,7 @@ class PolicyTests(unittest.TestCase):
 
 
 def render_rules(iface, pinholes):
-    return pf_helper.render_rules(pf_helper.Topology(iface, ("vtnet0",), 8554, None, None), pinholes)
+    return pf_helper.render_rules(pf_helper.Topology(iface, ("vtnet0",), 8554, tuple(pf_helper.parse_nets("172.16.0.0/12")), None), pinholes)
 
 
 class PfHelperTests(unittest.TestCase):

@@ -43,6 +43,7 @@ def topology(cfg) -> pf_helper.Topology:
         proxy_port=cfg.getint("general", "port", fallback=8554),
         server_nets=tuple(pf_helper.parse_nets(section.get("server_nets", "172.16.0.0/12"))),
         deco_nets=deco_nets,
+        local_nets=tuple(pf_helper.local_nets(ifaces, exclude=(iptv,))),
     )
 
 

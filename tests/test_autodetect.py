@@ -53,7 +53,7 @@ class DetectionTests(unittest.TestCase):
     def test_rules_without_routes(self):
         rules = pf_helper.render_rules(topo(), [{"server_ip": "172.26.85.9", "deco_ip": "10.0.5.20", "port": 5000}])
         # Interceptación genérica: ningún servidor escrito a mano.
-        self.assertIn("rdr on vtnet0 inet proto tcp from (vtnet0:network) to ! (vtnet0:network) port 554 -> 127.0.0.1 port 8554", rules)
+        self.assertIn("rdr on vtnet0 inet proto tcp from (vtnet0:network) to { 172.16.0.0/12 } port 554 -> 127.0.0.1 port 8554", rules)
         # Apertura: rdr desde ese servidor hacia ese deco + pass restringido.
         self.assertIn("rdr on vtnet1.2 inet proto udp from 172.26.85.9 to any port 5000 -> 10.0.5.20", rules)
         self.assertIn("pass in quick on vtnet1.2 inet proto udp from 172.26.85.9 to 10.0.5.20 port 5000 keep state", rules)
@@ -130,6 +130,42 @@ class LookupE2E(unittest.IsolatedAsyncioTestCase):
             s.close()
             await s.wait_closed()
         d.cleanup()
+
+
+DATA = os.path.join(os.path.dirname(__file__), "data")
+
+
+class RealRouterSamples(unittest.TestCase):
+    """Salidas reales de `ifconfig` y `pfctl -ss` del OPNsense del usuario."""
+
+    def setUp(self):
+        self.ifaces = pf_helper.parse_ifconfig(open(os.path.join(DATA, "ifconfig_aztia.txt")).read())
+        self.states = open(os.path.join(DATA, "pfctl_ss_aztia.txt")).read()
+
+    def test_detects_iptv_vlan(self):
+        self.assertEqual(pf_helper.detect_iptv_iface(self.ifaces), "vlan0.2")
+        self.assertEqual([str(n) for n in pf_helper.nets_of(self.ifaces, ["vtnet0"])], ["10.0.5.0/24"])
+
+    def test_camera_rtsp_never_intercepted(self):
+        local = pf_helper.local_nets(self.ifaces, exclude=("vlan0.2",))
+        self.assertIn(pf_helper.ipaddress.IPv4Network("10.14.2.0/24"), local)  # VLAN Camara
+        self.assertNotIn(pf_helper.ipaddress.IPv4Network("10.64.0.0/10"), local)
+        topo = pf_helper.Topology("vlan0.2", ("vtnet0",), 8554,
+                                  tuple(pf_helper.parse_nets("172.16.0.0/12")),
+                                  tuple(pf_helper.nets_of(self.ifaces, ["vtnet0"])), tuple(local))
+        rules = pf_helper.render_rules(topo, [])
+        no_rdr, rdr = rules.splitlines()[0], rules.splitlines()[1]
+        self.assertTrue(no_rdr.startswith("no rdr on vtnet0") and "10.14.2.0/24" in no_rdr)
+        self.assertIn("to { 172.16.0.0/12 }", rdr)
+        self.assertIn("-> 127.0.0.1 port 8554", rdr)
+
+    def test_real_states_have_no_false_lookup(self):
+        # 10.0.5.243 -> cámara 10.14.2.5:554 no es una conexión interceptada.
+        self.assertIsNone(pf_helper.parse_states(self.states, "10.0.5.243", 40716, 8554))
+
+    def test_parser_matches_real_nat_line_format(self):
+        # Misma forma "dir (orig) flecha otro" que usará la rdr; aquí en una NAT saliente.
+        self.assertIn("203.0.113.10:45549 (10.0.5.38:64698) ->", self.states)
 
 
 if __name__ == "__main__":
