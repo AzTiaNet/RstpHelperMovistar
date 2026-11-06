@@ -163,6 +163,14 @@ class RealRouterSamples(unittest.TestCase):
         # 10.0.5.243 -> cámara 10.14.2.5:554 no es una conexión interceptada.
         self.assertIsNone(pf_helper.parse_states(self.states, "10.0.5.243", 40716, 8554))
 
+    def test_real_rtsp_rdr_state_from_deco(self):
+        # Captura real con el plugin original reproduciendo carta en el deco 10.0.5.245.
+        states = open(os.path.join(DATA, "pfctl_ss_rtsp_movistar.txt")).read()
+        self.assertEqual(pf_helper.parse_states(states, "10.0.5.245", 34351, 15510), ("172.26.86.5", 554))
+        self.assertEqual(pf_helper.parse_states(states, "10.0.5.245", 43683, 9069), ("172.26.86.12", 554))
+        self.assertIsNone(pf_helper.parse_states(states, "10.0.5.245", 34351, 8554))  # otro puerto de proxy
+        self.assertIsNone(pf_helper.parse_states(states, "10.0.5.245", 54096, 15510))  # no es RTSP
+
     def test_parser_matches_real_nat_line_format(self):
         # Misma forma "dir (orig) flecha otro" que usará la rdr; aquí en una NAT saliente.
         self.assertIn("203.0.113.10:45549 (10.0.5.38:64698) ->", self.states)

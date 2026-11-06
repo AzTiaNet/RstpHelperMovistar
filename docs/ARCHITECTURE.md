@@ -27,7 +27,7 @@ deco (LAN) ──RTSP──▶ pf: divert-to 127.0.0.1:<port> ──▶ proxy as
 | Proxy (`proxy.py`) | funcional contra servidor simulado (test e2e); sin probar con pf real |
 | Plugin MVC (modelo, API, vistas, configd) | esqueleto sin probar en OPNsense |
 | Interceptación `rdr` genérica + ancla (`registerAnchor`) | hecho + tests; sin probar en pf real |
-| Destino original por tabla de estados | hecho + tests; **formato de `pfctl -ss` por confirmar** |
+| Destino original por tabla de estados | hecho + tests con captura real |
 | Detección de interfaz IPTV y redes LAN | hecho + tests (parser de `ifconfig`) |
 | Registro de decos (pendiente/automático) | hecho + tests; falta MAC desde ARP/DHCP y botón de aprobar |
 | Choque de puertos entre decos | detectado y rechazado; falta reasignación |
@@ -36,5 +36,5 @@ deco (LAN) ──RTSP──▶ pf: divert-to 127.0.0.1:<port> ──▶ proxy as
 
 ## Por confirmar en el OPNsense real (solo lectura, con permiso)
 
-- Formato exacto de `pfctl -ss` para estados de una `rdr` (`127.0.0.1:8554 (172.26.x.x:554) <- deco:puerto`). La captura del 6/11 no tenía RTSP de Movistar activo; sí confirma el formato `dir (orig) flecha` en NAT.
+- Formato exacto de `pfctl -ss` para estados de una `rdr` (`127.0.0.1:8554 (172.26.x.x:554) <- deco:puerto`). **Confirmado** con captura real (deco 10.0.5.245 → 172.26.86.5/.12:554), en `tests/data/pfctl_ss_rtsp_movistar.txt`.
 - ~~Nombres de interfaces e IPTV en 10.64.x.x~~: confirmado (`vlan0.2`, 10.126.67.198/10; LAN `vtnet0`). Muestras en `tests/data/`.
