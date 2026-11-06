@@ -1,0 +1,23 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -v
+      - run: php -l src/etc/inc/plugins.inc.d/rtsphelper.inc
+      - run: find src -name '*.php' -exec php -l {} \;
+      - run: find src -name '*.xml' -exec xmllint --noout {} \;
+
+  # PENDIENTE: empaquetado .pkg en una VM FreeBSD (misma ABI que OPNsense 26.7)
+  # y publicación como release al empujar un tag vN.N.N. Ver tools/build-pkg.sh.

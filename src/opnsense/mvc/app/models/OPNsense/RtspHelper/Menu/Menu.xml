@@ -1,0 +1,8 @@
+<menu>
+    <Services>
+        <RtspHelper VisibleName="RTSP Helper Movistar" cssClass="fa fa-television fa-fw">
+            <Settings VisibleName="Configuración" url="/ui/rtsphelper/index"/>
+            <Status VisibleName="Estado" url="/ui/rtsphelper/status"/>
+        </RtspHelper>
+    </Services>
+</menu>
