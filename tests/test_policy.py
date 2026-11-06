@@ -4,7 +4,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "opnsense", "scripts", "OPNsense", "RtspHelper"))
 
-from rtsphelper.pf_helper import HelperError, render_rules  # noqa: E402
+from rtsphelper import pf_helper  # noqa: E402
+from rtsphelper.pf_helper import HelperError  # noqa: E402
 from rtsphelper.policy import PinholeKey, PinholeTable  # noqa: E402
 
 KEY = PinholeKey("172.26.23.3", "10.0.5.20", 5000)
@@ -35,6 +36,10 @@ class PolicyTests(unittest.TestCase):
         table.touch(KEY, "S1")
         self.assertEqual(table.remove_session("S1"), [KEY])
         self.assertEqual(table.active(), [])
+
+
+def render_rules(iface, pinholes):
+    return pf_helper.render_rules(pf_helper.Topology(iface, ("vtnet0",), 8554, None, None), pinholes)
 
 
 class PfHelperTests(unittest.TestCase):

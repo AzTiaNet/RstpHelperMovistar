@@ -1,9 +1,11 @@
 """Transporte proxy (sin root) ⇄ ayudante pf (root) por socket unix.
 
-Protocolo: una línea JSON por petición, p. ej.
+Protocolo: una línea JSON por petición y una de respuesta.
   {"op": "sync", "pinholes": [{"server_ip": "...", "deco_ip": "...", "port": 5000}]}
-y una línea JSON de respuesta: {"ok": true} o {"ok": false, "error": "..."}.
-Cada petición sustituye por completo las aperturas del ancla.
+      -> {"ok": true}   (sustituye por completo las aperturas del ancla)
+  {"op": "lookup", "client_ip": "10.0.5.20", "client_port": 43935}
+      -> {"ok": true, "dst": ["172.26.85.9", 554]}   (destino original; null si no hay)
+Errores: {"ok": false, "error": "..."}.
 """
 from __future__ import annotations
 
@@ -19,8 +21,9 @@ log = logging.getLogger("rtsphelper")
 MAX_REQUEST = 128 * 1024
 
 
-async def serve_helper(path, apply, group_gid=None, mode=0o660):
-    """Servidor del ayudante. `apply(pinholes)` valida y carga; lanza HelperError."""
+async def serve_helper(path, apply, lookup=None, group_gid=None, mode=0o660):
+    """Servidor del ayudante. `apply(pinholes)` valida y carga; `lookup(ip, port)`
+    devuelve el destino original. Ambos lanzan HelperError si algo no es válido."""
 
     async def handle(reader, writer):
         try:
@@ -31,13 +34,23 @@ async def serve_helper(path, apply, group_gid=None, mode=0o660):
                 request = json.loads(line)
             except ValueError as exc:
                 raise HelperError("JSON inválido") from exc
-            if not isinstance(request, dict) or request.get("op") != "sync":
+            op = request.get("op") if isinstance(request, dict) else None
+            loop = asyncio.get_running_loop()
+            if op == "sync":
+                pinholes = request.get("pinholes")
+                if not isinstance(pinholes, list):
+                    raise HelperError("pinholes debe ser una lista")
+                await loop.run_in_executor(None, apply, pinholes)
+                reply = {"ok": True}
+            elif op == "lookup" and lookup is not None:
+                try:
+                    ip, port = str(request["client_ip"]), int(request["client_port"])
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise HelperError("lookup mal formado") from exc
+                dst = await loop.run_in_executor(None, lookup, ip, port)
+                reply = {"ok": True, "dst": list(dst) if dst else None}
+            else:
                 raise HelperError("operación no soportada")
-            pinholes = request.get("pinholes")
-            if not isinstance(pinholes, list):
-                raise HelperError("pinholes debe ser una lista")
-            await asyncio.get_running_loop().run_in_executor(None, apply, pinholes)
-            reply = {"ok": True}
         except (HelperError, asyncio.TimeoutError) as exc:
             log.warning("ayudante rechaza petición: %s", exc or "timeout")
             reply = {"ok": False, "error": str(exc) or "timeout"}
@@ -86,14 +99,30 @@ class HelperPf:
                 self.last_ok = False
                 log.error("no se pudo hablar con el ayudante pf: %s", exc)
 
-    async def _send(self, pinholes) -> bool:
+    async def lookup(self, client_ip, client_port):
+        """Destino original (ip, puerto) de una conexión interceptada, o None."""
+        try:
+            reply = await asyncio.wait_for(
+                self._request({"op": "lookup", "client_ip": client_ip, "client_port": client_port}),
+                self.timeout,
+            )
+        except (OSError, asyncio.TimeoutError, ValueError) as exc:
+            log.error("lookup al ayudante falló: %s", exc)
+            return None
+        dst = reply.get("dst") if reply.get("ok") else None
+        return (dst[0], int(dst[1])) if dst else None
+
+    async def _request(self, payload) -> dict:
         reader, writer = await asyncio.open_unix_connection(self.path)
         try:
-            writer.write(json.dumps({"op": "sync", "pinholes": pinholes}).encode() + b"\n")
+            writer.write(json.dumps(payload).encode() + b"\n")
             await writer.drain()
-            reply = json.loads(await reader.readline())
+            return json.loads(await reader.readline())
         finally:
             writer.close()
+
+    async def _send(self, pinholes) -> bool:
+        reply = await self._request({"op": "sync", "pinholes": pinholes})
         if not reply.get("ok"):
             log.error("el ayudante rechazó la sincronización: %s", reply.get("error"))
         return bool(reply.get("ok"))

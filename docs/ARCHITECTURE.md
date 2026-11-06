@@ -9,10 +9,12 @@ deco (LAN) ──RTSP──▶ pf: divert-to 127.0.0.1:<port> ──▶ proxy as
                                       ayudante root mínimo (pfctl, ancla) ◀───┘
 ```
 
-- **Una sola regla pf** con `divert-to`; sin expandir CIDR.
+- **Sin rutas**: una `rdr` genérica envía al proxy todo el TCP/554 que sale de las LAN de decos; no hay lista de servidores (la guía de bandaancha usa 172.26.85.0/24 y 172.26.86.0/23, pero cambian).
+- **Destino original**: el ayudante root lo lee de la tabla de estados de pf (`pfctl -ss`); `getsockname()` queda como alternativa si algún día se usa `divert-to`.
+- **Interfaz IPTV**: detectada por su dirección 10.64.0.0/10 (o elegida en la UI).
 - **Aperturas mínimas**: solo desde la IP del servidor, solo a ese deco y puerto, con caducidad por inactividad y cierre en TEARDOWN.
 - **Separación de privilegios**: proxy como `_rtsphelper`; solo `pf_helper` toca `pfctl`, validando todo.
-- **Detección de decos** (pendiente): comportamiento (IGMP a 239.x, RTSP a 172.26.0.0/16), DHCP (OUI, opción 60, hostname), sesiones de igmpproxy. Modos «pendiente de aprobar» (defecto, fijado por MAC+IP) y «automático» (interfaces elegidas).
+- **Detección de decos** (hecha la parte RTSP; falta DHCP/ARP): comportamiento (IGMP a 239.x, RTSP a 172.26.0.0/16), DHCP (OUI, opción 60, hostname), sesiones de igmpproxy. Modos «pendiente de aprobar» (defecto, fijado por MAC+IP) y «automático» (interfaces elegidas).
 
 ## Estado
 
@@ -24,13 +26,15 @@ deco (LAN) ──RTSP──▶ pf: divert-to 127.0.0.1:<port> ──▶ proxy as
 | Transporte proxy→ayudante (`helper_ipc.py`, `pf_helperd.py`) | hecho + tests; el ayudante arranca en simulación (`apply = no`) |
 | Proxy (`proxy.py`) | funcional contra servidor simulado (test e2e); sin probar con pf real |
 | Plugin MVC (modelo, API, vistas, configd) | esqueleto sin probar en OPNsense |
-| Regla de desvío y ancla en OPNsense | pendiente; **riesgo de diseño**, ver abajo |
-| Detección de decos, aprobación, widget | pendiente |
+| Interceptación `rdr` genérica + ancla (`registerAnchor`) | hecho + tests; sin probar en pf real |
+| Destino original por tabla de estados | hecho + tests; **formato de `pfctl -ss` por confirmar** |
+| Detección de interfaz IPTV y redes LAN | hecho + tests (parser de `ifconfig`) |
+| Registro de decos (pendiente/automático) | hecho + tests; falta MAC desde ARP/DHCP y botón de aprobar |
+| Choque de puertos entre decos | detectado y rechazado; falta reasignación |
+| Widget del dashboard | pendiente |
 | Empaquetado `.pkg` / CI | pendiente |
 
-## Riesgo de diseño: `divert-to` en OPNsense
+## Por confirmar en el OPNsense real (solo lectura, con permiso)
 
-Obtener el destino original con `getsockname()` solo funciona con `divert-to`, que es de OpenBSD.
-En FreeBSD/OPNsense los proxies transparentes usan `rdr` y consultan `DIOCNATLOOK` en `/dev/pf` (root).
-Hay que comprobar en el OPNsense real (con permiso) si `divert-to` funciona; si no, el destino original
-lo resolvería el ayudante root (que ya existe) y se lo daría al proxy sin root.
+- Formato exacto de `pfctl -ss` para estados de una `rdr` (`127.0.0.1:8554 (172.26.x.x:554) <- deco:puerto`).
+- Nombres de dispositivo de las interfaces (`ifconfig`) y que la de IPTV tiene 10.64.x.x.

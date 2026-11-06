@@ -23,6 +23,14 @@ class PinholeTable:
         self._expiry: dict[PinholeKey, float] = {}
         self._by_session: dict[str, set[PinholeKey]] = {}
 
+    def conflict(self, key: PinholeKey) -> PinholeKey | None:
+        """Otra apertura del mismo servidor y puerto hacia OTRO deco (choque de puertos)."""
+        for other in self._expiry:
+            if (other.server_ip, other.port, other.proto) == (key.server_ip, key.port, key.proto) \
+                    and other.deco_ip != key.deco_ip:
+                return other
+        return None
+
     def touch(self, key: PinholeKey, session: str | None = None) -> bool:
         """Crea o renueva la apertura. Devuelve True si es nueva."""
         is_new = key not in self._expiry
