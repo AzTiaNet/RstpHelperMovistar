@@ -1,0 +1,16 @@
+<acl>
+    <page-services-rtsphelper>
+        <name>Services: RTSP Helper</name>
+        <patterns>
+            <pattern>ui/rtsphelper/*</pattern>
+            <pattern>api/rtsphelper/*</pattern>
+        </patterns>
+    </page-services-rtsphelper>
+    <page-services-rtsphelper-log>
+        <name>Services: RTSP Helper: Log</name>
+        <patterns>
+            <pattern>ui/diagnostics/log/core/rtsphelper/*</pattern>
+            <pattern>api/diagnostics/log/core/rtsphelper/*</pattern>
+        </patterns>
+    </page-services-rtsphelper-log>
+</acl>

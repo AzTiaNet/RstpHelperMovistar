@@ -1,2 +1,6 @@
-Proxy RTSP para OPNsense que permite a los decos de Movistar IPTV usar la carta
-y las grabaciones con aperturas de firewall mínimas y con caducidad.
+Proxy RTSP para OPNsense. Intercepta las conexiones RTSP de los clientes
+de la LAN hacia los servidores configurados (por ejemplo el vídeo bajo
+demanda y las grabaciones de Movistar IPTV) y abre, sólo mientras dura la
+sesión, los puertos UDP que el cliente pide para recibir el vídeo.
+
+WWW: https://github.com/AzTiaNet/RstpHelperMovistar

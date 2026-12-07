@@ -1,40 +1,59 @@
 # Arquitectura
 
 ```
-deco (LAN) ──RTSP──▶ pf: divert-to 127.0.0.1:<port> ──▶ proxy asyncio (sin root)
-                                                          │ getsockname() = destino original
-                                                          ├─▶ servidor Movistar (reenvío intacto)
-                                                          └─ SETUP/TEARDOWN ─▶ PinholeTable
-                                                                              │
-                                      ayudante root mínimo (pfctl, ancla) ◀───┘
+deco (LAN) ──TCP 554──▶ pf rdr (ancla rtsphelper/hN, tag RTSPHELPER) ──▶ 127.0.0.1:<puerto por servidor>
+                                                                          │  proxy (rtsphelper.py)
+                                                                          ├─▶ servidor RTSP (reenvío intacto)
+                                                                          └─ SETUP/TEARDOWN ─▶ ancla rtsphelper:
+                                                                               rdr udp <puerto> -> deco
+                                                                               pass udp desde la red del servidor
 ```
 
-- **Sin rutas**: una `rdr` genérica envía al proxy el TCP/554 que sale de las LAN hacia 172.16.0.0/12 (red privada de Movistar); los destinos en redes propias (cámaras, NVR) se excluyen con `no rdr`, detectadas por `ifconfig`; no hay lista de servidores (la guía de bandaancha usa 172.26.85.0/24 y 172.26.86.0/23, pero cambian).
-- **Destino original**: el ayudante root lo lee de la tabla de estados de pf (`pfctl -ss`); `getsockname()` queda como alternativa si algún día se usa `divert-to`.
-- **Interfaz IPTV**: detectada por su dirección 10.64.0.0/10 (o elegida en la UI).
-- **Aperturas mínimas**: solo desde la IP del servidor, solo a ese deco y puerto, con caducidad por inactividad y cierre en TEARDOWN.
-- **Separación de privilegios**: proxy como `_rtsphelper`; solo `pf_helper` toca `pfctl`, validando todo.
-- **Detección de decos** (hecha la parte RTSP; falta DHCP/ARP): comportamiento (IGMP a 239.x, RTSP a 172.26.0.0/16), DHCP (OUI, opción 60, hostname), sesiones de igmpproxy. Modos «pendiente de aprobar» (defecto, fijado por MAC+IP) y «automático» (interfaces elegidas).
+## Piezas
 
-## Estado
-
-| Pieza | Estado |
+| Fichero | Función |
 |---|---|
-| Parser RTSP (`rtsp.py`) | hecho + tests |
-| Tabla de aperturas (`policy.py`) | hecho + tests |
-| Render/validación pf (`pf_helper.py`) | hecho + tests; redes permitidas fijadas por el ayudante |
-| Transporte proxy→ayudante (`helper_ipc.py`, `pf_helperd.py`) | hecho + tests; el ayudante arranca en simulación (`apply = no`) |
-| Proxy (`proxy.py`) | funcional contra servidor simulado (test e2e); sin probar con pf real |
-| Plugin MVC (modelo, API, vistas, configd) | esqueleto sin probar en OPNsense |
-| Interceptación `rdr` genérica + ancla (`registerAnchor`) | hecho + tests; sin probar en pf real |
-| Destino original por tabla de estados | hecho + tests; **formato de `pfctl -ss` por confirmar** |
-| Detección de interfaz IPTV y redes LAN | hecho + tests (parser de `ifconfig`) |
-| Registro de decos (pendiente/automático) | hecho + tests; falta MAC desde ARP/DHCP y botón de aprobar |
-| Choque de puertos entre decos | detectado y rechazado; falta reasignación |
-| Widget del dashboard | pendiente |
-| Empaquetado `.pkg` / CI | pendiente |
+| `src/opnsense/scripts/OPNsense/RTSPHelper/rtsphelper.py` | Demonio: escucha, proxy, parser RTSP, reglas pf |
+| `src/opnsense/scripts/OPNsense/RTSPHelper/sessions.py` | Sesiones activas en JSON para la UI |
+| `src/etc/rc.d/rtsphelper` | Arranque con `daemon(8)` (`-r`: se reinicia si muere) |
+| `src/etc/inc/plugins.inc.d/rtsphelper.inc` | Registro del servicio, anclas pf (`rdr` y filtro en *head*) y log propio |
+| `src/opnsense/mvc/...` | Modelo, API, formularios y vista (Servicios > RTSP Helper) |
+| `src/opnsense/mvc/.../Migrations/M1_0_0.php` | Importa la configuración del plugin antiguo o crea los servidores de Movistar |
+| `src/opnsense/service/...` | Acciones de configd y plantillas (`/usr/local/etc/rtsphelper/rtsphelper.conf`, `/etc/rc.conf.d/rtsphelper`) |
+| `pkg/*.sh`, `scripts/build-pkg.sh` | Scripts del paquete y construcción del repositorio pkg |
 
-## Por confirmar en el OPNsense real (solo lectura, con permiso)
+## Reglas pf que se generan
 
-- Formato exacto de `pfctl -ss` para estados de una `rdr` (`127.0.0.1:8554 (172.26.x.x:554) <- deco:puerto`). La captura del 6/11 no tenía RTSP de Movistar activo; sí confirma el formato `dir (orig) flecha` en NAT.
-- ~~Nombres de interfaces e IPTV en 10.64.x.x~~: confirmado (`vlan0.2`, 10.126.67.198/10; LAN `vtnet0`). Muestras en `tests/data/`.
+Ancla `rtsphelper` (enganchada por OPNsense como `rdr-anchor` y como `anchor` al principio del filtrado):
+
+```
+rdr-anchor "h0" inet proto tcp from any to 172.26.85.0/24 port 554
+rdr on vlan0.2 inet proto udp from 172.26.85.0/24 to any port 5000 -> 10.0.5.20      # por cada puerto pedido
+block in quick on vlan0.2 tagged RTSPHELPER
+pass in quick inet proto tcp from { <clientes permitidos> } to 127.0.0.1 tagged RTSPHELPER keep state
+block in quick tagged RTSPHELPER
+pass in quick on vlan0.2 inet proto udp from 172.26.85.0/24 to 10.0.5.20 port 5000 keep state label "RTSPHELPER 10.0.5.20 5000"
+```
+
+Sub-ancla `rtsphelper/h0`: una `rdr ... tag RTSPHELPER -> 127.0.0.1 port N` por dirección de la red.
+La regla `rdr-anchor` con la red delante hace que el resto del tráfico no recorra esas reglas.
+
+## Fallos del plugin original corregidos
+
+1. **Se caía con rangos grandes**: `select()` no admite más de 1024 descriptores (una /22 ya lo superaba). Ahora `selectors` (kqueue) y límite de descriptores elevado; máximo de direcciones configurable.
+2. **Bloqueo total** si un servidor no respondía (`connect()` bloqueante). Ahora conexión no bloqueante con tiempo límite.
+3. **Pérdida de datos**: `send()` sin comprobar envíos parciales. Ahora buffers por sentido con control de flujo.
+4. **Caída con datos binarios**: `line.decode()` sobre tramas RTP intercaladas. Ahora parser en bytes que salta tramas `$` y cuerpos.
+5. **Cabeceras partidas** entre paquetes TCP no se detectaban. Ahora parser incremental.
+6. **Audio + vídeo**: cada SETUP sustituía los puertos del anterior. Ahora se acumulan por sesión; se cierran en TEARDOWN o al cerrar la conexión.
+7. **Permisos**: un puerto único (`554`) rompía el arranque; los rangos se comparaban como texto (`"999" > "1024"`); sin permisos no funcionaba nada en silencio. Ahora rangos numéricos y, si no hay permisos, se permiten IPs privadas.
+8. **CPU**: bucle con `sleep(0.0001)` y estructuras compartidas entre instancias. Ahora un único bucle de eventos.
+9. **Reglas de filtrado al final** (*tail*): «Bloquear redes privadas» en la interfaz IPTV descartaba el vídeo antes. Ahora el ancla de filtrado va al principio.
+10. **Página antigua frágil**: guardaba `config` pero leía `config[0]` (sólo funcionaba tras recargar la configuración), sólo con 10 servidores y 3 permisos, sin registro (todo a `print`). Ahora MVC con listas ilimitadas y log propio en Servicios > RTSP Helper > Registro.
+11. **Cámaras de la LAN interceptadas**: sólo se redirigen las redes de servidores configuradas, y nunca el tráfico que entra por la interfaz IPTV.
+12. **Instalación a mano** sin actualizaciones ni desinstalación. Ahora paquete `os-rtsphelper` en un repositorio pkg.
+
+## Pendiente / por confirmar en un OPNsense real (con permiso)
+
+- Probar la carga de reglas con `pfctl` (sintaxis `rdr-anchor` con filtro y `tag`) y el arranque en el arranque del sistema.
+- Confirmar que las grabaciones de Movistar envían el RTP desde la misma red del servidor RTSP (si no, poner «Origen del vídeo» en «cualquiera»).

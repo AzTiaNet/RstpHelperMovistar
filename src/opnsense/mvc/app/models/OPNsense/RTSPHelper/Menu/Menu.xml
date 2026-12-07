@@ -1,0 +1,8 @@
+<menu>
+    <Services>
+        <RTSPHelper VisibleName="RTSP Helper" cssClass="fa fa-television fa-fw">
+            <Settings VisibleName="Ajustes" order="10" url="/ui/rtsphelper/"/>
+            <Log VisibleName="Registro" order="20" url="/ui/diagnostics/log/core/rtsphelper"/>
+        </RTSPHelper>
+    </Services>
+</menu>

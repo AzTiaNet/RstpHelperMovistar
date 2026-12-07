@@ -1,0 +1,29 @@
+<form>
+    <field>
+        <id>permission.enabled</id>
+        <label>Activo</label>
+        <type>checkbox</type>
+        <grid_view>
+            <width>6em</width>
+            <type>boolean</type>
+            <formatter>rowtoggle</formatter>
+        </grid_view>
+    </field>
+    <field>
+        <id>permission.network</id>
+        <label>Cliente o red</label>
+        <type>text</type>
+        <help>IP o red de los clientes (decos) que pueden usar el servicio, p. ej. 192.168.1.0/24.</help>
+    </field>
+    <field>
+        <id>permission.ports</id>
+        <label>Puertos UDP</label>
+        <type>text</type>
+        <help>Puerto o rango de puertos que esos clientes pueden pedir que se abran (ej. 1024-65535).</help>
+    </field>
+    <field>
+        <id>permission.description</id>
+        <label>Descripción</label>
+        <type>text</type>
+    </field>
+</form>

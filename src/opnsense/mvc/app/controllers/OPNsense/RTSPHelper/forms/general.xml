@@ -1,0 +1,35 @@
+<form>
+    <field>
+        <id>rtsphelper.general.enabled</id>
+        <label>Activar</label>
+        <type>checkbox</type>
+        <help>Activa el proxy RTSP.</help>
+    </field>
+    <field>
+        <id>rtsphelper.general.interface</id>
+        <label>Interfaz de entrada del vídeo</label>
+        <type>dropdown</type>
+        <help>Interfaz por la que llega el vídeo (RTP) del servidor RTSP. Con Movistar es la interfaz IPTV (VLAN 2); con otros operadores suele ser la WAN.</help>
+    </field>
+    <field>
+        <id>rtsphelper.general.rtp_source</id>
+        <label>Origen del vídeo permitido</label>
+        <type>dropdown</type>
+        <help>Por seguridad, los puertos UDP sólo se abren al tráfico que viene de la red del servidor RTSP. Elige "cualquier origen" si el vídeo llega desde otros servidores.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>rtsphelper.general.max_hosts</id>
+        <label>Máximo de direcciones</label>
+        <type>text</type>
+        <help>Límite de direcciones de servidor que se interceptan (una escucha por dirección). Evita sobrecargar el cortafuegos con redes muy grandes.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>rtsphelper.general.debug</id>
+        <label>Registro detallado</label>
+        <type>checkbox</type>
+        <help>Registra cada petición RTSP en el log del servicio.</help>
+        <advanced>true</advanced>
+    </field>
+</form>
