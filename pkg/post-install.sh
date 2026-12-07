@@ -8,6 +8,8 @@ mkdir -p /usr/local/etc/rtsphelper
 # Cachés de menú y ACL de la interfaz web
 rm -f /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
 if [ -f /usr/local/etc/rc.d/configd ]; then /usr/local/etc/rc.d/configd restart; fi
+# Registrar el plugin en la configuración (si no, Firmware > Plugins lo marca «misconfigured»)
+if [ -x /usr/local/opnsense/scripts/firmware/register.php ]; then /usr/local/opnsense/scripts/firmware/register.php install os-rtsphelper; fi
 if [ -f /usr/local/opnsense/mvc/script/run_migrations.php ]; then /usr/local/opnsense/mvc/script/run_migrations.php OPNsense/RTSPHelper; fi
 if [ -f /usr/local/etc/rc.configure_plugins ]; then echo "Reloading plugin configuration"; /usr/local/etc/rc.configure_plugins POST_INSTALL; fi
 if [ -f /usr/local/sbin/configctl ]; then
