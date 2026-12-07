@@ -84,12 +84,31 @@ jobs:
           name: os-rtsphelper
           path: dist
 
-  publish:
+  pages:
+    # Cada push a main publica el repositorio pkg; los OPNsense sólo
+    # actualizan cuando PLUGIN_VERSION sube.
     needs: package
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: os-rtsphelper
+          path: dist
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  release:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -100,8 +119,3 @@ jobs:
         with:
           files: dist/repo/All/*.pkg
           generate_release_notes: true
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-      - uses: actions/deploy-pages@v4

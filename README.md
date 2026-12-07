@@ -52,9 +52,9 @@ Estructura: `src/` es el árbol que se instala en `/usr/local`; `pkg/` contiene 
 
 ## Publicar una versión
 
-1. Sube `PLUGIN_VERSION` en el `Makefile` (p. ej. `1.0.1`).
-2. Crea y sube el tag: `git tag v1.0.1 && git push origin v1.0.1`.
-3. La CI construye el paquete en una VM FreeBSD, lo adjunta a una *Release* y publica el repositorio pkg en GitHub Pages. Los OPNsense que lo tengan instalado verán la actualización.
+1. Sube `PLUGIN_VERSION` en el `Makefile` (p. ej. `1.0.1`) en una rama y fusiónala en `main`.
+2. Al llegar a `main`, la CI construye el paquete en una VM FreeBSD y publica el repositorio pkg en GitHub Pages. Los OPNsense que lo tengan instalado verán la actualización en Sistema > Firmware.
+3. Opcional: crea el tag (`git tag v1.0.1 && git push origin v1.0.1`) para tener una *Release* en GitHub con el `.pkg` adjunto.
 
 Configuración inicial del repositorio de GitHub (una vez):
 
