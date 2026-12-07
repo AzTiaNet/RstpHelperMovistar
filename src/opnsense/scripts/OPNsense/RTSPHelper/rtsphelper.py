@@ -1,34 +1,58 @@
 #!/usr/local/bin/python3
+
+# Copyright (C) 2026 AzTiaNet
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright
+#    notice, this list of conditions and the following disclaimer in the
+#    documentation and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+# INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+# AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+# AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+# OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
 """
-RTSP Helper para OPNsense.
+RTSP Helper for OPNsense.
 
-Intercepta (mediante reglas rdr de pf) las conexiones RTSP de los clientes de
-la LAN hacia los servidores configurados, las reenvía tal cual al servidor y
-lee las peticiones SETUP para abrir dinámicamente los puertos UDP (RTP/RTCP)
-que el cliente ha pedido. Cuando la sesión RTSP termina (TEARDOWN o cierre de
-la conexión) las aperturas se eliminan.
+Intercepts (through pf rdr rules) RTSP connections from LAN clients to the
+configured servers, forwards them unchanged and reads the SETUP requests to
+open, on demand, the UDP (RTP/RTCP) ports requested by the client. When the
+RTSP session ends (TEARDOWN or connection close) the pinholes are removed.
 
-Reescritura del script de JGeek00/opnsense-rtsp-helper (originalmente de
-QuentinC). Fallos corregidos respecto al original:
+Rewrite of the script from JGeek00/opnsense-rtsp-helper (originally written
+by QuentinC). Issues fixed compared to the original:
 
-  * select() con más de 1024 descriptores (rangos /22 o mayores) rompía el
-    proceso: ahora se usa selectors (kqueue en FreeBSD) y se sube RLIMIT_NOFILE.
-  * Atributos de clase compartidos entre servidores proxy y un bucle con
-    sleep(0.0001) que consumía CPU: ahora hay un único bucle de eventos.
-  * connect() bloqueante al servidor: un servidor caído congelaba todo.
-  * send() sin comprobar envíos parciales: se perdían datos.
-  * line.decode() sobre datos binarios (RTP interleaved) lanzaba excepción y
-    mataba el demonio: ahora se parsea en bytes / latin-1 con buffer.
-  * Las cabeceras partidas entre varios paquetes TCP no se detectaban.
-  * Cada SETUP sustituía a los puertos del anterior (audio + vídeo => sólo
-    quedaba el último): ahora se acumulan por sesión.
-  * Permisos con un único puerto ("554") hacían fallar el arranque y los
-    rangos se comparaban como cadenas ("999" > "1024").
-  * Sin permisos configurados no se permitía a ningún cliente (en silencio).
-  * Líneas vacías en el fichero de configuración rompían el arranque.
-  * Cientos/miles de reglas rdr evaluadas para cada conexión nueva del
-    firewall: ahora van en sub-anclas protegidas por una regla con la red.
-  * Los mensajes iban a print() (/dev/null): ahora se registran en syslog.
+  * select() with more than 1024 descriptors (/22 ranges or larger) crashed
+    the process: selectors (kqueue on FreeBSD) and a raised RLIMIT_NOFILE.
+  * Class attributes shared between proxy servers and a loop calling
+    sleep(0.0001) that burned CPU: now a single event loop.
+  * Blocking connect() to the server: a dead server froze everything.
+  * send() without handling partial writes: data was lost.
+  * line.decode() on binary data (interleaved RTP) raised and killed the
+    daemon: parsing is now done on bytes / latin-1 with a buffer.
+  * Headers split over several TCP segments were not detected.
+  * Every SETUP replaced the ports of the previous one (audio + video =>
+    only the last stream worked): ports now accumulate per session.
+  * Permissions with a single port ("554") broke startup and ranges were
+    compared as strings ("999" > "1024").
+  * Without configured permissions no client was allowed (silently).
+  * Empty lines in the configuration file broke startup.
+  * Hundreds/thousands of rdr rules evaluated for every new connection:
+    they now live in sub-anchors guarded by a single rule with the network.
+  * Messages went to print() (/dev/null): they are now sent to syslog.
 """
 
 import argparse
@@ -54,15 +78,15 @@ PF_TAG = 'RTSPHELPER'
 PFCTL = '/sbin/pfctl'
 
 BUF_SIZE = 65536
-MAX_PENDING = 1024 * 1024        # por sentido, antes de dejar de leer
-MAX_HEADER = 64 * 1024           # tamaño máximo de una cabecera RTSP
+MAX_PENDING = 1024 * 1024        # per direction, before reading stops
+MAX_HEADER = 64 * 1024           # maximum size of an RTSP header
 CONNECT_TIMEOUT = 10.0
 DEFAULT_MAX_HOSTS = 4096
 DEFAULT_PERMISSION_NETS = ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')
 
 
 # --------------------------------------------------------------------------
-# utilidades
+# helpers
 # --------------------------------------------------------------------------
 
 class Log:
@@ -95,17 +119,17 @@ class Log:
 
 
 def parse_port_range(text):
-    """'554' -> (554, 554); '1024-65535' -> (1024, 65535). ValueError si no es válido."""
+    """'554' -> (554, 554); '1024-65535' -> (1024, 65535). ValueError when invalid."""
     text = str(text).strip()
     m = re.fullmatch(r'(\d{1,5})(?:\s*[-:]\s*(\d{1,5}))?', text)
     if not m:
-        raise ValueError('rango de puertos no válido: %r' % text)
+        raise ValueError('invalid port range: %r' % text)
     lo = int(m.group(1))
     hi = int(m.group(2)) if m.group(2) else lo
     if lo > hi:
         lo, hi = hi, lo
     if lo < 1 or hi > 65535:
-        raise ValueError('puerto fuera de rango: %r' % text)
+        raise ValueError('port out of range: %r' % text)
     return lo, hi
 
 
@@ -148,7 +172,7 @@ class Config:
                     network = ipaddress.IPv4Network(net, strict=False)
                     cfg.hosts.append((network, parse_port_range(port)[0]))
                 except ValueError as exc:
-                    Log.error('host %s ignorado (%s): %s' % (key, value, exc))
+                    Log.error('host %s ignored (%s): %s' % (key, value, exc))
         if cp.has_section('permissions'):
             for key, value in cp['permissions'].items():
                 try:
@@ -157,9 +181,9 @@ class Config:
                     ports = parse_port_range(parts[1] if len(parts) > 1 else '1024-65535')
                     cfg.permissions.append((network, ports))
                 except (ValueError, IndexError) as exc:
-                    Log.error('permiso %s ignorado (%s): %s' % (key, value, exc))
+                    Log.error('permission %s ignored (%s): %s' % (key, value, exc))
         if not cfg.permissions:
-            # sin permisos explícitos: sólo clientes con direcciones privadas
+            # no explicit permissions: only clients with private addresses
             cfg.permissions = [(ipaddress.IPv4Network(n), (1024, 65535)) for n in DEFAULT_PERMISSION_NETS]
             cfg.default_permissions = True
         return cfg
@@ -174,7 +198,7 @@ class Config:
 
 
 def expand_hosts(hosts, max_hosts):
-    """Devuelve [(group_index, network, ip, port)] respetando max_hosts."""
+    """Return [(group_index, network, ip, port)] honouring max_hosts."""
     result = []
     for idx, (network, port) in enumerate(hosts):
         if network.prefixlen == 32:
@@ -182,8 +206,8 @@ def expand_hosts(hosts, max_hosts):
         else:
             addrs = list(network.hosts()) if network.prefixlen < 31 else list(network)
         if len(result) + len(addrs) > max_hosts:
-            Log.error('%s:%d ignorado: se superaría el máximo de %d hosts '
-                      '(ajústalo en la configuración)' % (network, port, max_hosts))
+            Log.error('%s:%d ignored: it would exceed the maximum of %d hosts '
+                      '(raise it in the settings)' % (network, port, max_hosts))
             continue
         for addr in addrs:
             result.append((idx, network, str(addr), port))
@@ -191,13 +215,13 @@ def expand_hosts(hosts, max_hosts):
 
 
 # --------------------------------------------------------------------------
-# parser RTSP (sentido cliente -> servidor)
+# RTSP parser (client -> server direction)
 # --------------------------------------------------------------------------
 
 class RtspRequest:
     def __init__(self, method, headers):
         self.method = method
-        self.headers = headers   # nombre en minúsculas -> [valores]
+        self.headers = headers   # lower case name -> [values]
 
     def header(self, name):
         values = self.headers.get(name.lower())
@@ -229,7 +253,7 @@ def parse_transport(spec):
 
 
 def transport_client_ports(params):
-    """Puertos UDP a abrir para un Transport, o [] si no aplica."""
+    """UDP ports to open for a Transport, or [] when not applicable."""
     proto = params.get('_proto', '')
     if '/TCP' in proto or 'interleaved' in params or 'multicast' in params:
         return []
@@ -240,14 +264,14 @@ def transport_client_ports(params):
         lo, hi = parse_port_range(value)
     except ValueError:
         return []
-    if hi - lo > 1:                     # RTP+RTCP son dos puertos consecutivos
+    if hi - lo > 1:                     # RTP+RTCP are two consecutive ports
         hi = lo + 1
     return list(range(lo, hi + 1))
 
 
 class RtspStreamParser:
-    """Parser incremental: tolera mensajes partidos, varios mensajes por
-    segmento, cuerpos (Content-Length) y tramas interleaved binarias ($)."""
+    """Incremental parser: handles split messages, several messages per
+    segment, bodies (Content-Length) and binary interleaved frames ($)."""
 
     def __init__(self):
         self.buf = bytearray()
@@ -283,7 +307,7 @@ class RtspStreamParser:
                 end, sep = alt, 2
             if end == -1:
                 if len(self.buf) > MAX_HEADER:
-                    Log.warn('cabecera RTSP demasiado grande; se deja de inspeccionar esta conexión')
+                    Log.warn('RTSP header too large; no longer inspecting this connection')
                     self.broken = True
                     self.buf = bytearray()
                 break
@@ -327,7 +351,7 @@ class PfRunner:
             return ''
         proc = subprocess.run([PFCTL] + args, input=stdin, capture_output=True, text=True)
         if proc.returncode != 0:
-            Log.error('pfctl %s falló: %s' % (' '.join(args), proc.stderr.strip()))
+            Log.error('pfctl %s failed: %s' % (' '.join(args), proc.stderr.strip()))
         return proc.stdout
 
     def load(self, anchor, rules):
@@ -335,7 +359,7 @@ class PfRunner:
         self.run(['-a', anchor, '-f', '-'], stdin=rules)
 
     def flush(self, anchor):
-        # nunca "-F all": vaciaría también la tabla de estados global
+        # never "-F all": it would also flush the global state table
         self.run(['-a', anchor, '-F', 'rules'])
         self.run(['-a', anchor, '-F', 'nat'])
         self.loaded.pop(anchor, None)
@@ -375,9 +399,9 @@ def render_main_anchor(groups, bindings, forwards, cfg):
     for port, (client_ip, src) in sorted(forwards.items()):
         out.append('rdr on %s inet proto udp from %s to any port %d -> %s'
                    % (iface, src, port, client_ip))
-    # filtrado (este ancla se engancha al principio de las reglas: placement head).
-    # Las conexiones redirigidas al proxy llevan la etiqueta PF_TAG, así el
-    # número de reglas no depende del número de servidores.
+    # filtering (this anchor is hooked at the head of the ruleset).
+    # Connections redirected to the proxy carry the PF_TAG tag, so the number
+    # of rules does not depend on the number of servers.
     if bindings:
         nets = '{ %s }' % ' '.join(sorted({str(n) for n, _ in cfg.permissions}))
         out.append('block in quick on %s tagged %s' % (iface, PF_TAG))
@@ -395,7 +419,7 @@ def render_main_anchor(groups, bindings, forwards, cfg):
 # --------------------------------------------------------------------------
 
 class Session:
-    """Una conexión RTSP cliente <-> servidor."""
+    """One client <-> server RTSP connection."""
 
     def __init__(self, engine, client_sock, client_addr, binding):
         self.engine = engine
@@ -427,14 +451,14 @@ class Session:
         self.server.setblocking(False)
         err = self.server.connect_ex((self.binding['ip'], self.binding['port']))
         if err not in (0, errno.EINPROGRESS, errno.EWOULDBLOCK):
-            Log.warn('%s: no se puede conectar al servidor: %s' % (self.describe(), os.strerror(err)))
+            Log.warn('%s: cannot connect to server: %s' % (self.describe(), os.strerror(err)))
             self.close()
             return
         self._set(self.server, selectors.EVENT_WRITE, 'server')
         self._set(self.client, selectors.EVENT_READ, 'client')
 
     def _set(self, sock, ev, role):
-        """Registra/modifica/elimina el socket en el selector según la máscara."""
+        """Register/modify/unregister the socket in the selector for the mask."""
         current = self.reg.get(sock)
         if ev == 0:
             if current is not None:
@@ -472,11 +496,11 @@ class Session:
                 if mask & selectors.EVENT_WRITE:
                     err = self.server.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
                     if err:
-                        Log.warn('%s: conexión al servidor fallida: %s' % (self.describe(), os.strerror(err)))
+                        Log.warn('%s: connection to server failed: %s' % (self.describe(), os.strerror(err)))
                         self.close()
                         return
                     self.connected = True
-                    Log.debug('%s: conectado' % self.describe())
+                    Log.debug('%s: connected' % self.describe())
                 self.update_events()
                 return
             src, dst, outbuf = (self.client, self.server, self.to_server) if role == 'client' \
@@ -521,13 +545,13 @@ class Session:
                         if port in self.ports:
                             continue
                         if not self.engine.cfg.allowed_port(self.client_ip, port):
-                            Log.warn('%s: puerto %d no permitido para %s'
+                            Log.warn('%s: port %d not allowed for %s'
                                      % (self.describe(), port, self.client_ip))
                             continue
                         if self.engine.claim_port(self, port):
                             self.ports.add(port)
                             added = True
-                    # sólo la primera especificación de transporte que encaje
+                    # only the first matching transport specification
                     if added:
                         break
                 if added:
@@ -542,7 +566,7 @@ class Session:
 
     def check_timeout(self, now):
         if not self.connected and not self.closed and now > self.connect_deadline:
-            Log.warn('%s: tiempo de conexión agotado' % self.describe())
+            Log.warn('%s: connection timed out' % self.describe())
             self.close()
 
     def close(self):
@@ -565,7 +589,7 @@ class Session:
                 pass
         self.engine.sessions.discard(self)
         self.engine.write_state()
-        Log.debug('%s: cerrada' % self.describe())
+        Log.debug('%s: closed' % self.describe())
 
 
 class Engine:
@@ -578,10 +602,10 @@ class Engine:
         self.groups = []
         self.listeners = {}
         self.sessions = set()
-        self.forwards = {}        # puerto udp -> (session, src)
+        self.forwards = {}        # udp port -> (session, src)
         self.running = True
 
-    # -- arranque ---------------------------------------------------------
+    # -- startup ----------------------------------------------------------
     def setup(self):
         raise_fd_limit()
         self.pf.flush_all()
@@ -609,18 +633,18 @@ class Engine:
             self.pf.load('%s/h%d' % (ANCHOR, idx), render_host_anchor(
                 [b for b in self.bindings if b['group'] == idx], self.cfg.interface))
         self.apply_rules()
-        Log.info('iniciado: %d hosts en %d entradas, interfaz %s, %d permisos'
+        Log.info('started: %d hosts in %d entries, interface %s, %d permissions'
                  % (len(self.bindings), len(self.groups), self.cfg.interface,
                     len(self.cfg.permissions)))
         if self.cfg.default_permissions:
-            Log.info('sin permisos configurados: se admiten clientes con IP privada (puertos 1024-65535)')
+            Log.info('no permissions configured: allowing clients with private addresses (ports 1024-65535)')
 
     def apply_rules(self):
         fw = {port: (sess.client_ip, src) for port, (sess, src) in self.forwards.items()}
         self.pf.load(ANCHOR, render_main_anchor(self.groups, self.bindings, fw, self.cfg))
         self.write_state()
 
-    # -- aperturas ---------------------------------------------------------
+    # -- pinholes ---------------------------------------------------------
     def rtp_source(self, session):
         if self.cfg.rtp_source == 'any':
             return 'any'
@@ -630,14 +654,14 @@ class Engine:
         owner = self.forwards.get(port)
         if owner is not None and owner[0] is not session:
             if owner[0].client_ip == session.client_ip:
-                # mismo cliente con una conexión nueva: se reasigna
+                # same client on a new connection: reassign
                 owner[0].ports.discard(port)
             else:
-                Log.warn('puerto UDP %d ya asignado a %s; %s no puede usarlo'
+                Log.warn('UDP port %d already assigned to %s; %s cannot use it'
                          % (port, owner[0].client_ip, session.client_ip))
                 return False
         self.forwards[port] = (session, self.rtp_source(session))
-        Log.info('apertura UDP %d -> %s (%s)' % (port, session.client_ip, session.describe()))
+        Log.info('open UDP %d -> %s (%s)' % (port, session.client_ip, session.describe()))
         return True
 
     def release_ports(self, session, ports):
@@ -648,13 +672,13 @@ class Engine:
                 del self.forwards[port]
                 changed.append(port)
         if changed:
-            Log.info('cierre UDP %s -> %s' % (','.join(str(p) for p in sorted(changed)),
-                                              session.client_ip))
+            ports = ','.join(str(p) for p in sorted(changed))
+            Log.info('close UDP %s -> %s' % (ports, session.client_ip))
             self.apply_rules()
             for port in changed:
                 self.pf.kill_label(label_for(session.client_ip, port))
 
-    # -- estado --------------------------------------------------------------
+    # -- state ----------------------------------------------------------------
     def write_state(self):
         if not self.state_file:
             return
@@ -675,9 +699,9 @@ class Engine:
                 json.dump(data, fh)
             os.replace(tmp, self.state_file)
         except OSError as exc:
-            Log.debug('no se pudo escribir el estado: %s' % exc)
+            Log.debug('cannot write state: %s' % exc)
 
-    # -- bucle -------------------------------------------------------------
+    # -- loop ----------------------------------------------------------------
     def accept(self, sock, binding):
         while True:
             try:
@@ -688,13 +712,13 @@ class Engine:
                 Log.warn('accept: %s' % exc)
                 return
             if not self.cfg.allowed_client(addr[0]):
-                Log.warn('cliente %s no permitido (destino %s:%d)' % (addr[0], binding['ip'], binding['port']))
+                Log.warn('client %s not allowed (destination %s:%d)' % (addr[0], binding['ip'], binding['port']))
                 client.close()
                 continue
             session = Session(self, client, addr, binding)
             self.sessions.add(session)
             session.start()
-            Log.debug('%s: nueva conexión' % session.describe())
+            Log.debug('%s: new connection' % session.describe())
 
     def run_once(self, timeout=1.0):
         for key, mask in self.sel.select(timeout):
@@ -738,12 +762,12 @@ def raise_fd_limit():
 
 
 def main():
-    parser = argparse.ArgumentParser(description='RTSP Helper para OPNsense')
+    parser = argparse.ArgumentParser(description='RTSP Helper for OPNsense')
     parser.add_argument('-c', '--config', default=CONFIG_FILE)
-    parser.add_argument('-n', '--dry-run', action='store_true', help='no ejecutar pfctl')
-    parser.add_argument('-f', '--foreground', action='store_true', help='registrar en stderr')
-    parser.add_argument('--flush', action='store_true', help='vaciar el ancla de pf y salir')
-    parser.add_argument('--check', action='store_true', help='validar la configuración y salir')
+    parser.add_argument('-n', '--dry-run', action='store_true', help='do not run pfctl')
+    parser.add_argument('-f', '--foreground', action='store_true', help='log to stderr')
+    parser.add_argument('--flush', action='store_true', help='flush the pf anchor and exit')
+    parser.add_argument('--check', action='store_true', help='validate the configuration and exit')
     args = parser.parse_args()
 
     syslog.openlog('rtsphelper', syslog.LOG_PID, syslog.LOG_DAEMON)
@@ -756,14 +780,14 @@ def main():
     try:
         cfg = Config.load(args.config)
     except (OSError, configparser.Error) as exc:
-        Log.error('no se puede leer %s: %s' % (args.config, exc))
+        Log.error('cannot read %s: %s' % (args.config, exc))
         return 1
     Log.debug_enabled = cfg.debug or args.dry_run
     if not cfg.interface:
-        Log.error('no hay interfaz configurada; abortando')
+        Log.error('no interface configured; aborting')
         return 1
     if not cfg.hosts:
-        Log.error('no hay servidores RTSP configurados; abortando')
+        Log.error('no RTSP servers configured; aborting')
         return 1
     if args.check:
         return 0
@@ -782,7 +806,7 @@ def main():
         engine.run()
     finally:
         engine.shutdown()
-        Log.info('detenido')
+        Log.info('stopped')
     return 0
 
 

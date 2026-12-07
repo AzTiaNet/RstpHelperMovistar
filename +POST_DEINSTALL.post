@@ -1,0 +1,5 @@
+rm -f /etc/rc.conf.d/rtsphelper /var/run/rtsphelper.json
+if [ -f /usr/local/sbin/configctl ]; then
+	/usr/local/sbin/configctl filter reload skip_alias > /dev/null
+	/usr/local/sbin/configctl syslog restart > /dev/null
+fi

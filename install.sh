@@ -6,7 +6,15 @@
 #
 #   fetch -o - https://aztianet.github.io/RstpHelperMovistar/install.sh | sh
 #
+# Para añadir solo el repositorio e instalar después desde la interfaz web
+# (Sistema > Firmware > Plugins):
+#
+#   fetch -o - https://aztianet.github.io/RstpHelperMovistar/install.sh | sh -s -- --solo-repo
+#
 set -eu
+
+SOLO_REPO=no
+[ "${1:-}" = "--solo-repo" ] && SOLO_REPO=yes
 
 REPO_URL="${RTSPHELPER_REPO_URL:-https://aztianet.github.io/RstpHelperMovistar}"
 CONF=/usr/local/etc/pkg/repos/rtsphelper.conf
@@ -46,6 +54,12 @@ EOT
 
 echo "Repositorio añadido en ${CONF}"
 pkg update -f -r RTSPHelper
+
+if [ "${SOLO_REPO}" = "yes" ]; then
+	echo
+	echo "Ahora en la interfaz web: Sistema > Firmware > Plugins, busca os-rtsphelper y pulsa +."
+	exit 0
+fi
 pkg install -y -r RTSPHelper os-rtsphelper
 
 echo

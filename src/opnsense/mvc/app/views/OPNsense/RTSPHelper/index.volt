@@ -1,6 +1,27 @@
 {#
  # Copyright (C) 2026 AzTiaNet
- # All rights reserved. BSD 2-Clause, ver LICENSE.
+ # All rights reserved.
+ #
+ # Redistribution and use in source and binary forms, with or without
+ # modification, are permitted provided that the following conditions are met:
+ #
+ # 1. Redistributions of source code must retain the above copyright notice,
+ #    this list of conditions and the following disclaimer.
+ #
+ # 2. Redistributions in binary form must reproduce the above copyright
+ #    notice, this list of conditions and the following disclaimer in the
+ #    documentation and/or other materials provided with the distribution.
+ #
+ # THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ # INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+ # AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ # AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+ # OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ # SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ # INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ # CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ # POSSIBILITY OF SUCH DAMAGE.
  #}
 
 <script>
@@ -44,7 +65,7 @@
                 body.empty();
                 const sessions = (data && data.sessions) ? data.sessions : [];
                 if (sessions.length === 0) {
-                    body.append($('<tr>').append($('<td colspan="4">').text("{{ lang._('No hay sesiones activas.') }}")));
+                    body.append($('<tr>').append($('<td colspan="4">').text("{{ lang._('No active sessions.') }}")));
                     return;
                 }
                 sessions.forEach(function (s) {
@@ -70,10 +91,10 @@
 </script>
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
-    <li class="active"><a data-toggle="tab" href="#tab_general">{{ lang._('Ajustes') }}</a></li>
-    <li><a data-toggle="tab" href="#tab_hosts">{{ lang._('Servidores RTSP') }}</a></li>
-    <li><a data-toggle="tab" href="#tab_permissions">{{ lang._('Clientes permitidos') }}</a></li>
-    <li><a data-toggle="tab" id="tab_sessions_link" href="#tab_sessions">{{ lang._('Sesiones activas') }}</a></li>
+    <li class="active"><a data-toggle="tab" href="#tab_general">{{ lang._('Settings') }}</a></li>
+    <li><a data-toggle="tab" href="#tab_hosts">{{ lang._('RTSP servers') }}</a></li>
+    <li><a data-toggle="tab" href="#tab_permissions">{{ lang._('Allowed clients') }}</a></li>
+    <li><a data-toggle="tab" id="tab_sessions_link" href="#tab_sessions">{{ lang._('Active sessions') }}</a></li>
 </ul>
 <div class="tab-content content-box">
     <div id="tab_general" class="tab-pane fade in active">
@@ -81,13 +102,13 @@
     </div>
     <div id="tab_hosts" class="tab-pane fade in">
         <div class="alert alert-info" role="alert" style="margin: 10px;">
-            {{ lang._('Sólo se interceptan las conexiones RTSP a estas direcciones. Cada dirección usa una escucha local: evita redes mayores de /20.') }}
+            {{ lang._('Only RTSP connections to these addresses are intercepted. Each address uses a local listener: avoid networks larger than /20.') }}
         </div>
         {{ partial('layout_partials/base_bootgrid_table', formGridHost) }}
     </div>
     <div id="tab_permissions" class="tab-pane fade in">
         <div class="alert alert-info" role="alert" style="margin: 10px;">
-            {{ lang._('Si la lista está vacía se permite cualquier cliente con IP privada y puertos 1024-65535.') }}
+            {{ lang._('If the list is empty, any client with a private IP address may use ports 1024-65535.') }}
         </div>
         {{ partial('layout_partials/base_bootgrid_table', formGridPermission) }}
     </div>
@@ -95,10 +116,10 @@
         <table class="table table-striped table-condensed">
             <thead>
                 <tr>
-                    <th>{{ lang._('Cliente') }}</th>
-                    <th>{{ lang._('Servidor') }}</th>
-                    <th>{{ lang._('Puertos UDP abiertos') }}</th>
-                    <th>{{ lang._('Desde') }}</th>
+                    <th>{{ lang._('Client') }}</th>
+                    <th>{{ lang._('Server') }}</th>
+                    <th>{{ lang._('Open UDP ports') }}</th>
+                    <th>{{ lang._('Since') }}</th>
                 </tr>
             </thead>
             <tbody id="sessions_body"></tbody>
@@ -107,5 +128,5 @@
 </div>
 
 {{ partial('layout_partials/base_apply_button', {'data_endpoint': '/api/rtsphelper/service/reconfigure', 'data_service_widget': 'rtsphelper'}) }}
-{{ partial('layout_partials/base_dialog', ['fields': formDialogHost, 'id': formGridHost['edit_dialog_id'], 'label': lang._('Editar servidor RTSP')]) }}
-{{ partial('layout_partials/base_dialog', ['fields': formDialogPermission, 'id': formGridPermission['edit_dialog_id'], 'label': lang._('Editar cliente permitido')]) }}
+{{ partial('layout_partials/base_dialog', ['fields': formDialogHost, 'id': formGridHost['edit_dialog_id'], 'label': lang._('Edit RTSP server')]) }}
+{{ partial('layout_partials/base_dialog', ['fields': formDialogPermission, 'id': formGridPermission['edit_dialog_id'], 'label': lang._('Edit allowed client')]) }}
