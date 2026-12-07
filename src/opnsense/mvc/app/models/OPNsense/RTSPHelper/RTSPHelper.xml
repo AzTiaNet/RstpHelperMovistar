@@ -13,6 +13,10 @@
                 <Default>wan</Default>
                 <Multiple>N</Multiple>
             </interface>
+            <auto_detect type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </auto_detect>
             <rtp_source type="OptionField">
                 <Required>Y</Required>
                 <Default>server</Default>

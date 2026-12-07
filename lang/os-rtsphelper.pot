@@ -38,6 +38,10 @@ msgstr ""
 msgid "Description"
 msgstr ""
 
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Detect servers automatically"
+msgstr ""
+
 #: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
 msgid "Edit allowed client"
 msgstr ""
@@ -173,6 +177,10 @@ msgstr ""
 
 #: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogPermission.xml
 msgid "UDP ports"
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Use as RTSP servers (port 554) every network that the routing table sends through the video interface, for example a static route to 172.26.0.0/16 via the IPTV gateway. The RTSP servers list below is then ignored. Connections to addresses that do not leave through that interface, such as local IP cameras, are not intercepted."
 msgstr ""
 
 #: scripts/i18n.py

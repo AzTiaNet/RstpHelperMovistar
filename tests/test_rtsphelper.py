@@ -137,6 +137,48 @@ class TestRules(unittest.TestCase):
                          'rdr on ! vlan0.2 inet proto tcp from any to 172.26.85.1 port 554 tag RTSPHELPER -> 127.0.0.1 port 40000')
 
 
+NETSTAT = """Routing tables
+
+Internet:
+Destination        Gateway            Flags     Netif Expire
+default            192.168.1.1        UGS        igb0
+10.0.5.0/24        link#2             U        vtnet0
+10.14.2.0/24       10.0.5.254         UGS      vtnet0
+10.64.0.0/10       link#5             U       vlan0.2
+10.64.0.1          link#5             UHS     vlan0.2
+127.0.0.1          link#1             UH          lo0
+172.26/16          10.64.0.1          UGS     vlan0.2
+172.26.22.5        10.64.0.1          UGHS    vlan0.2
+"""
+
+
+class TestAutoDetect(unittest.TestCase):
+    def test_parse_routes(self):
+        nets = rh.parse_routes(NETSTAT, 'vlan0.2')
+        # sólo rutas con gateway por la interfaz: ni la subred propia ni la default ni las cámaras
+        self.assertEqual([str(n) for n in nets], ['172.26.0.0/16', '172.26.22.5/32'])
+        self.assertEqual(rh.parse_routes(NETSTAT, 'igb0'), [])
+
+    def test_config(self):
+        cfg = rh.Config.from_string('[general]\ninterface=vlan0.2\nauto_detect=yes\n')
+        self.assertTrue(cfg.auto_detect)
+        self.assertEqual(cfg.auto_port, 554)
+
+    def test_render(self):
+        cfg = rh.Config.from_string('[general]\ninterface=vlan0.2\n[permissions]\np=10.0.5.0/24\n')
+        nets = [ipaddress.IPv4Network('172.26.0.0/16')]
+        rules = rh.render_main_anchor([], [], {}, cfg, (nets, 554, 40001))
+        self.assertIn('rdr on ! vlan0.2 inet proto tcp from any to { 172.26.0.0/16 } port 554 '
+                      'tag RTSPHELPER -> 127.0.0.1 port 40001', rules)
+        self.assertIn('pass in quick inet proto tcp from { 10.0.5.0/24 } to 127.0.0.1 tagged RTSPHELPER', rules)
+        # sin redes detectadas no se intercepta nada
+        self.assertNotIn('rdr', rh.render_main_anchor([], [], {}, cfg, ([], 554, 40001)))
+
+    def test_natlook_struct(self):
+        self.assertEqual(rh.struct.calcsize(rh.NatLook.FMT), 75)   # + relleno = 76 (DIOCNATLOOK)
+        self.assertEqual((rh.DIOCNATLOOK >> 16) & 0x1fff, 76)
+
+
 class FakeServer(threading.Thread):
     """Servidor RTSP mínimo: responde 200 OK a cada petición."""
 
@@ -219,6 +261,68 @@ class TestEndToEnd(unittest.TestCase):
         for _ in range(10):
             engine.run_once(0.05)
         self.assertLess(time.time() - t0, 2)
+        self.assertEqual(engine.sessions, set())
+        c.close()
+        engine.shutdown()
+
+    def test_proxy_auto_detect(self):
+        server = FakeServer()
+        server.start()
+        cfg = rh.Config.from_string('[general]\ninterface=vlan0.2\nauto_detect=yes\n'
+                                    '[hosts]\nh=10.9.9.9 554\n[permissions]\np=127.0.0.0/8\n')
+        pf = FakePf()
+        engine = rh.Engine(cfg, pf, state_file=None)
+        routes = [[ipaddress.IPv4Network('127.0.0.0/8')]]
+        engine.detect = lambda iface: routes[0]
+
+        class FakeNat:
+            def lookup(self, client, local):
+                return '127.0.0.1', server.port
+
+            def close(self):
+                pass
+
+        engine.natlook = FakeNat()
+        engine.setup()
+        self.assertEqual(engine.bindings, [])          # la lista manual no se usa
+        local_port = engine.auto_binding['local_port']
+        self.assertIn('to { 127.0.0.0/8 } port 554', pf.loaded['rtsphelper'])
+        try:
+            c = socket.create_connection(('127.0.0.1', local_port))
+            c.sendall(b'SETUP rtsp://x/1 RTSP/1.0\r\nCSeq: 1\r\nTransport: RTP/AVP;unicast;client_port=5000-5001\r\n\r\n')
+            for _ in range(20):
+                engine.run_once(0.05)
+                if engine.forwards:
+                    break
+            self.assertEqual(sorted(engine.forwards), [5000, 5001])
+            self.assertIn('rdr on vlan0.2 inet proto udp from 127.0.0.0/8 to any port 5000', pf.loaded['rtsphelper'])
+            # cambia la tabla de rutas: se vuelve a cargar el anchor
+            routes[0] = [ipaddress.IPv4Network('127.0.0.0/8'), ipaddress.IPv4Network('172.26.0.0/16')]
+            self.assertTrue(engine.refresh_routes(force=True))
+            self.assertIn('{ 127.0.0.0/8 172.26.0.0/16 }', pf.loaded['rtsphelper'])
+            c.close()
+            for _ in range(10):
+                engine.run_once(0.05)
+        finally:
+            engine.shutdown()
+
+    def test_auto_detect_unknown_destination_closed(self):
+        cfg = rh.Config.from_string('[general]\ninterface=x\nauto_detect=yes\n[permissions]\np=127.0.0.0/8\n')
+        engine = rh.Engine(cfg, FakePf(), state_file=None)
+        engine.detect = lambda iface: [ipaddress.IPv4Network('172.26.0.0/16')]
+
+        class FakeNat:
+            def lookup(self, client, local):
+                return '8.8.8.8', 554
+
+            def close(self):
+                pass
+
+        engine.natlook = FakeNat()
+        engine.setup()
+        c = socket.create_connection(('127.0.0.1', engine.auto_binding['local_port']))
+        for _ in range(5):
+            engine.run_once(0.05)
         self.assertEqual(engine.sessions, set())
         c.close()
         engine.shutdown()

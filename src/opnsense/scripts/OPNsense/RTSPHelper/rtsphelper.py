@@ -53,11 +53,17 @@ by QuentinC). Issues fixed compared to the original:
   * Hundreds/thousands of rdr rules evaluated for every new connection:
     they now live in sub-anchors guarded by a single rule with the network.
   * Messages went to print() (/dev/null): they are now sent to syslog.
+
+Automatic detection (optional): the RTSP servers are the networks that the
+routing table sends through the video interface. A single rdr rule covers
+them all and the original destination of each connection is read from pf
+(DIOCNATLOOK), so the size of those networks does not matter.
 """
 
 import argparse
 import configparser
 import errno
+import fcntl
 import ipaddress
 import json
 import os
@@ -66,6 +72,7 @@ import resource
 import selectors
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import syslog
@@ -76,6 +83,12 @@ STATE_FILE = '/var/run/rtsphelper.json'
 ANCHOR = 'rtsphelper'
 PF_TAG = 'RTSPHELPER'
 PFCTL = '/sbin/pfctl'
+NETSTAT = '/usr/bin/netstat'
+PF_DEVICE = '/dev/pf'
+# _IOWR('D', 23, struct pfioc_natlook) on FreeBSD (sizeof = 76)
+DIOCNATLOOK = 0xC04C4417
+PF_IN, PF_OUT = 1, 2
+ROUTE_REFRESH = 60.0             # seconds between routing table checks
 
 BUF_SIZE = 65536
 MAX_PENDING = 1024 * 1024        # per direction, before reading stops
@@ -139,6 +152,8 @@ class Config:
         self.max_hosts = DEFAULT_MAX_HOSTS
         self.rtp_source = 'server'
         self.debug = False
+        self.auto_detect = False
+        self.auto_port = 554
         self.hosts = []          # [(IPv4Network, port)]
         self.permissions = []    # [(IPv4Network, (lo, hi))]
         self.default_permissions = False
@@ -165,6 +180,11 @@ class Config:
             cfg.max_hosts = g.getint('max_hosts', DEFAULT_MAX_HOSTS)
             cfg.rtp_source = (g.get('rtp_source') or 'server').strip()
             cfg.debug = g.getboolean('debug', False)
+            cfg.auto_detect = g.getboolean('auto_detect', False)
+            try:
+                cfg.auto_port = parse_port_range(g.get('auto_port') or '554')[0]
+            except ValueError as exc:
+                Log.error('auto_port ignored: %s' % exc)
         if cp.has_section('hosts'):
             for key, value in cp['hosts'].items():
                 try:
@@ -212,6 +232,94 @@ def expand_hosts(hosts, max_hosts):
         for addr in addrs:
             result.append((idx, network, str(addr), port))
     return result
+
+
+def parse_route_destination(dest, flags):
+    """netstat destination ('172.26/16', '10.64.0.1', 'default') -> IPv4Network or None."""
+    if dest == 'default':
+        return None
+    addr, _, mask = dest.partition('/')
+    if '%' in addr or ':' in addr:
+        return None
+    octets = addr.split('.')
+    if not mask:
+        if 'H' not in flags and len(octets) != 4:
+            # classful shorthand without a mask ("10.64"): unsupported
+            return None
+        mask = '32'
+    octets += ['0'] * (4 - len(octets))
+    try:
+        return ipaddress.IPv4Network('%s/%s' % ('.'.join(octets[:4]), mask), strict=False)
+    except ValueError:
+        return None
+
+
+def parse_routes(text, interface):
+    """Networks that `netstat -rn -f inet` sends through a gateway on interface.
+
+    Only gateway routes count: the subnet of the interface itself (where the
+    gateway lives) and the default route are left out.
+    """
+    nets = []
+    for line in text.splitlines():
+        cols = line.split()
+        if len(cols) < 4 or cols[0] in ('Destination', 'Routing', 'Internet:'):
+            continue
+        dest, _gw, flags, netif = cols[:4]
+        if netif != interface or 'G' not in flags:
+            continue
+        net = parse_route_destination(dest, flags)
+        if net is None or net.is_loopback or net.prefixlen == 0:
+            continue
+        if net not in nets:
+            nets.append(net)
+    return sorted(nets)
+
+
+def detect_server_networks(interface):
+    try:
+        proc = subprocess.run([NETSTAT, '-rn', '-f', 'inet'], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError) as exc:
+        Log.error('cannot read the routing table: %s' % exc)
+        return None
+    if proc.returncode != 0:
+        Log.error('cannot read the routing table: %s' % proc.stderr.strip())
+        return None
+    return parse_routes(proc.stdout, interface)
+
+
+class NatLook:
+    """Original destination of a connection redirected by pf (like squid)."""
+
+    FMT = '16s16s16s16sHHHHBBB'
+
+    def __init__(self, device=PF_DEVICE):
+        self.device = device
+        self.fd = None
+
+    def lookup(self, client, local):
+        if self.fd is None:
+            self.fd = os.open(self.device, os.O_RDWR)
+        last = None
+        for direction in (PF_OUT, PF_IN):
+            req = struct.pack(self.FMT, socket.inet_aton(client[0]) + b'\0' * 12,
+                              socket.inet_aton(local[0]) + b'\0' * 12, b'', b'',
+                              socket.htons(client[1]), socket.htons(local[1]), 0, 0,
+                              socket.AF_INET, socket.IPPROTO_TCP, direction)
+            req += b'\0' * (76 - len(req))
+            try:
+                res = fcntl.ioctl(self.fd, DIOCNATLOOK, req)
+            except OSError as exc:
+                last = exc
+                continue
+            fields = struct.unpack(self.FMT, res[:struct.calcsize(self.FMT)])
+            return socket.inet_ntoa(fields[3][:4]), socket.ntohs(fields[7])
+        raise last
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
 
 
 # --------------------------------------------------------------------------
@@ -390,19 +498,24 @@ def render_host_anchor(bindings, interface):
     return '\n'.join(lines) + '\n'
 
 
-def render_main_anchor(groups, bindings, forwards, cfg):
-    """groups: [(idx, network, port)]; forwards: {udp_port: (client_ip, src_net)}"""
+def render_main_anchor(groups, bindings, forwards, cfg, auto=None):
+    """groups: [(idx, network, port)]; forwards: {udp_port: (client_ip, src_net)};
+    auto: (networks, port, local_port) for detected servers, or None"""
     iface = cfg.interface
     out = []
     for idx, network, port in groups:
         out.append('rdr-anchor "h%d" inet proto tcp from any to %s port %d' % (idx, network, port))
+    if auto and auto[0]:
+        nets, port, local_port = auto
+        out.append('rdr on ! %s inet proto tcp from any to { %s } port %d tag %s -> 127.0.0.1 port %d'
+                   % (iface, ' '.join(str(n) for n in nets), port, PF_TAG, local_port))
     for port, (client_ip, src) in sorted(forwards.items()):
         out.append('rdr on %s inet proto udp from %s to any port %d -> %s'
                    % (iface, src, port, client_ip))
     # filtering (this anchor is hooked at the head of the ruleset).
     # Connections redirected to the proxy carry the PF_TAG tag, so the number
     # of rules does not depend on the number of servers.
-    if bindings:
+    if bindings or (auto and auto[0]):
         nets = '{ %s }' % ' '.join(sorted({str(n) for n, _ in cfg.permissions}))
         out.append('block in quick on %s tagged %s' % (iface, PF_TAG))
         out.append('pass in quick inet proto tcp from %s to 127.0.0.1 tagged %s keep state'
@@ -604,12 +717,19 @@ class Engine:
         self.sessions = set()
         self.forwards = {}        # udp port -> (session, src)
         self.running = True
+        self.natlook = NatLook()
+        self.detect = detect_server_networks
+        self.auto_nets = []
+        self.auto_binding = None
+        self.next_route_check = 0.0
 
     # -- startup ----------------------------------------------------------
     def setup(self):
         raise_fd_limit()
         self.pf.flush_all()
-        expanded = expand_hosts(self.cfg.hosts, self.cfg.max_hosts)
+        # with automatic detection the configured server list is not used
+        hosts = [] if self.cfg.auto_detect else self.cfg.hosts
+        expanded = expand_hosts(hosts, self.cfg.max_hosts)
         seen = set()
         for idx, network, ip, port in expanded:
             if (ip, port) in seen:
@@ -632,23 +752,64 @@ class Engine:
         for idx, network, port in self.groups:
             self.pf.load('%s/h%d' % (ANCHOR, idx), render_host_anchor(
                 [b for b in self.bindings if b['group'] == idx], self.cfg.interface))
+        if self.cfg.auto_detect:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(('127.0.0.1', 0))
+            sock.listen(128)
+            sock.setblocking(False)
+            self.auto_binding = {'auto': True, 'port': self.cfg.auto_port,
+                                 'local_port': sock.getsockname()[1]}
+            self.listeners[sock] = self.auto_binding
+            self.sel.register(sock, selectors.EVENT_READ, ('listen', self.auto_binding))
+            self.refresh_routes(force=True, apply=False)
         self.apply_rules()
-        Log.info('started: %d hosts in %d entries, interface %s, %d permissions'
-                 % (len(self.bindings), len(self.groups), self.cfg.interface,
-                    len(self.cfg.permissions)))
+        if self.cfg.auto_detect:
+            Log.info('started: automatic server detection on interface %s, %d permissions'
+                     % (self.cfg.interface, len(self.cfg.permissions)))
+        else:
+            Log.info('started: %d hosts in %d entries, interface %s, %d permissions'
+                     % (len(self.bindings), len(self.groups), self.cfg.interface,
+                        len(self.cfg.permissions)))
         if self.cfg.default_permissions:
             Log.info('no permissions configured: allowing clients with private addresses (ports 1024-65535)')
 
     def apply_rules(self):
         fw = {port: (sess.client_ip, src) for port, (sess, src) in self.forwards.items()}
-        self.pf.load(ANCHOR, render_main_anchor(self.groups, self.bindings, fw, self.cfg))
+        auto = None
+        if self.auto_binding:
+            auto = (self.auto_nets, self.auto_binding['port'], self.auto_binding['local_port'])
+        self.pf.load(ANCHOR, render_main_anchor(self.groups, self.bindings, fw, self.cfg, auto))
         self.write_state()
+
+    def refresh_routes(self, force=False, apply=True):
+        """Re-read the routing table; True when the detected networks changed."""
+        now = time.monotonic()
+        if not self.auto_binding or (not force and now < self.next_route_check):
+            return False
+        self.next_route_check = now + ROUTE_REFRESH
+        nets = self.detect(self.cfg.interface)
+        if nets is None or nets == self.auto_nets:
+            if force and not nets:
+                Log.warn('automatic detection: no routes through %s; add a static route to the '
+                         'RTSP servers (for Movistar 172.26.0.0/16 via the IPTV gateway)'
+                         % self.cfg.interface)
+            return False
+        if nets:
+            Log.info('RTSP servers detected through %s: %s'
+                     % (self.cfg.interface, ', '.join(str(n) for n in nets)))
+        else:
+            Log.warn('automatic detection: no routes through %s anymore' % self.cfg.interface)
+        self.auto_nets = nets
+        if apply:
+            self.apply_rules()
+        return True
 
     # -- pinholes ---------------------------------------------------------
     def rtp_source(self, session):
         if self.cfg.rtp_source == 'any':
             return 'any'
-        return str(session.binding['network'])
+        return str(session.binding.get('network') or 'any')
 
     def claim_port(self, session, port):
         owner = self.forwards.get(port)
@@ -686,6 +847,7 @@ class Engine:
             'pid': os.getpid(),
             'interface': self.cfg.interface,
             'hosts': len(self.bindings),
+            'detected': [str(n) for n in self.auto_nets] if self.auto_binding else None,
             'sessions': [{
                 'client': '%s:%d' % s.client_addr,
                 'server': '%s:%d' % (s.binding['ip'], s.binding['port']),
@@ -711,14 +873,34 @@ class Engine:
             except OSError as exc:
                 Log.warn('accept: %s' % exc)
                 return
+            if binding.get('auto'):
+                target = self.original_destination(client, addr)
+                if target is None:
+                    client.close()
+                    continue
+            else:
+                target = binding
             if not self.cfg.allowed_client(addr[0]):
-                Log.warn('client %s not allowed (destination %s:%d)' % (addr[0], binding['ip'], binding['port']))
+                Log.warn('client %s not allowed (destination %s:%d)' % (addr[0], target['ip'], target['port']))
                 client.close()
                 continue
-            session = Session(self, client, addr, binding)
+            session = Session(self, client, addr, target)
             self.sessions.add(session)
             session.start()
             Log.debug('%s: new connection' % session.describe())
+
+    def original_destination(self, client, addr):
+        try:
+            ip, port = self.natlook.lookup(addr, client.getsockname())
+        except OSError as exc:
+            Log.error('cannot find the original destination of %s:%d in pf: %s' % (addr[0], addr[1], exc))
+            return None
+        dest = ipaddress.IPv4Address(ip)
+        network = next((n for n in self.auto_nets if dest in n), None)
+        if network is None:
+            Log.warn('%s:%d -> %s:%d is not a detected RTSP server; closed' % (addr[0], addr[1], ip, port))
+            return None
+        return {'ip': ip, 'port': port, 'network': network}
 
     def run_once(self, timeout=1.0):
         for key, mask in self.sel.select(timeout):
@@ -730,6 +912,7 @@ class Engine:
         now = time.monotonic()
         for s in list(self.sessions):
             s.check_timeout(now)
+        self.refresh_routes()
 
     def run(self):
         while self.running:
@@ -745,6 +928,7 @@ class Engine:
                 pass
             sock.close()
         self.pf.flush_all()
+        self.natlook.close()
         if self.state_file:
             try:
                 os.unlink(self.state_file)
@@ -786,7 +970,7 @@ def main():
     if not cfg.interface:
         Log.error('no interface configured; aborting')
         return 1
-    if not cfg.hosts:
+    if not cfg.hosts and not cfg.auto_detect:
         Log.error('no RTSP servers configured; aborting')
         return 1
     if args.check:

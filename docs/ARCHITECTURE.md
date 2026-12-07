@@ -37,6 +37,14 @@ block in quick tagged RTSPHELPER
 pass in quick on vlan0.2 inet proto udp from 172.26.85.0/24 to 10.0.5.20 port 5000 keep state label "RTSPHELPER 10.0.5.20 5000"
 ```
 
+Con la detección automática no hay sub-anclas: una sola regla para todas las redes detectadas (las rutas con puerta de enlace por la interfaz de vídeo, leídas de `netstat -rn -f inet` cada minuto):
+
+```
+rdr on ! vlan0.2 inet proto tcp from any to { 172.26.0.0/16 } port 554 tag RTSPHELPER -> 127.0.0.1 port N
+```
+
+Como todas las conexiones llegan a la misma escucha, el demonio pregunta a pf el destino original de cada una (`DIOCNATLOOK` sobre `/dev/pf`, como squid). Así el tamaño de la red no importa.
+
 Sub-ancla `rtsphelper/h0`: una `rdr ... tag RTSPHELPER -> 127.0.0.1 port N` por dirección de la red.
 La regla `rdr-anchor` con la red delante hace que el resto del tráfico no recorra esas reglas.
 
@@ -58,4 +66,5 @@ La regla `rdr-anchor` con la red delante hace que el resto del tráfico no recor
 ## Pendiente / por confirmar en un OPNsense real (con permiso)
 
 - Probar la carga de reglas con `pfctl` (sintaxis `rdr-anchor` con filtro y `tag`) y el arranque en el arranque del sistema.
+- Detección automática: confirmar `DIOCNATLOOK` (estructura de 76 bytes, dirección `PF_OUT` y después `PF_IN`) y el formato de `netstat -rn` en OPNsense. Cuando esté confirmado, activarla por defecto.
 - Confirmar que las grabaciones de Movistar envían el RTP desde la misma red del servidor RTSP (si no, poner «Origen del vídeo» en «cualquiera»).
