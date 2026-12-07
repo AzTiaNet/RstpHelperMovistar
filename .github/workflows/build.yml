@@ -28,8 +28,8 @@ jobs:
         run: find src -name '*.php' -o -name '*.inc' | xargs -n1 php -l
       - name: Estilo (PSR-12 y pycodestyle, como opnsense/plugins)
         run: |
-          sudo apt-get install -y -qq php-codesniffer > /dev/null
-          phpcs -n --standard=PSR12 --extensions=php,inc src
+          composer global require -q squizlabs/php_codesniffer
+          "$(composer global config bin-dir --absolute -q)/phpcs" -n --standard=PSR12 --extensions=php,inc src
           pip install -q pycodestyle
           pycodestyle --max-line-length=120 src/opnsense/scripts scripts
       - name: Sintaxis XML
