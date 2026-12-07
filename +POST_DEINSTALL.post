@@ -1,4 +1,5 @@
 rm -f /etc/rc.conf.d/rtsphelper /var/run/rtsphelper.json
+rm -f /usr/local/opnsense/service/templates/OPNsense/Syslog/local/rtsphelper.conf
 if [ -f /usr/local/sbin/configctl ]; then
 	/usr/local/sbin/configctl filter reload skip_alias > /dev/null
 	/usr/local/sbin/configctl syslog restart > /dev/null
