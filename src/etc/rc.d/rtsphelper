@@ -1,18 +1,74 @@
 #!/bin/sh
-
+#
 # PROVIDE: rtsphelper
-# REQUIRE: LOGIN
+# REQUIRE: NETWORKING
 # KEYWORD: shutdown
+#
+# rtsphelper_enable (bool): "YES" para arrancar el servicio
 
 . /etc/rc.subr
 
 name="rtsphelper"
 rcvar="rtsphelper_enable"
-pidfile="/var/run/${name}.pid"
-command="/usr/sbin/daemon"
-command_args="-f -P ${pidfile} -u _rtsphelper /usr/local/bin/python3 /usr/local/opnsense/scripts/OPNsense/RtspHelper/rtsphelperd.py"
 
-load_rc_config ${name}
+load_rc_config $name
+
 : ${rtsphelper_enable:="NO"}
+
+pidfile="/var/run/rtsphelper.pid"
+script="/usr/local/opnsense/scripts/OPNsense/RTSPHelper/rtsphelper.py"
+python="/usr/local/bin/python3"
+
+start_cmd="rtsphelper_start"
+stop_cmd="rtsphelper_stop"
+status_cmd="rtsphelper_status"
+extra_commands="status"
+
+rtsphelper_running()
+{
+	[ -f "${pidfile}" ] && pgrep -F "${pidfile}" > /dev/null 2>&1
+}
+
+rtsphelper_status()
+{
+	if rtsphelper_running; then
+		echo "${name} is running as pid $(cat ${pidfile})."
+		return 0
+	fi
+	echo "${name} is not running."
+	return 1
+}
+
+rtsphelper_start()
+{
+	if rtsphelper_running; then
+		echo "${name} already running."
+		return 0
+	fi
+	if ! ${python} ${script} --check; then
+		echo "${name}: configuración no válida, no se arranca (ver log)."
+		return 1
+	fi
+	echo "Starting ${name}."
+	# -r: reinicia el proceso si muere; -P: pid del supervisor
+	/usr/sbin/daemon -f -r -R 5 -P "${pidfile}" ${python} ${script}
+}
+
+rtsphelper_stop()
+{
+	if rtsphelper_running; then
+		echo "Stopping ${name}."
+		pkill -TERM -F "${pidfile}"
+		for i in 1 2 3 4 5 6 7 8 9 10; do
+			rtsphelper_running || break
+			sleep 1
+		done
+		rtsphelper_running && pkill -KILL -F "${pidfile}"
+	fi
+	rm -f "${pidfile}"
+	# por si el proceso murió sin limpiar
+	${python} ${script} --flush > /dev/null 2>&1
+	return 0
+}
 
 run_rc_command "$1"

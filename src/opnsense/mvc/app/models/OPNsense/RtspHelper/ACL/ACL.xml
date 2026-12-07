@@ -1,9 +1,0 @@
-<acl>
-    <page-services-rtsphelper>
-        <name>Services: RTSP Helper Movistar</name>
-        <patterns>
-            <pattern>ui/rtsphelper/*</pattern>
-            <pattern>api/rtsphelper/*</pattern>
-        </patterns>
-    </page-services-rtsphelper>
-</acl>

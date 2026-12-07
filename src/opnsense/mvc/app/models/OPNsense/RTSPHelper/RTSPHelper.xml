@@ -1,0 +1,79 @@
+<model>
+    <mount>//OPNsense/RTSPHelper</mount>
+    <version>1.0.0</version>
+    <description>RTSP Helper</description>
+    <items>
+        <general>
+            <enabled type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </enabled>
+            <interface type="InterfaceField">
+                <Required>Y</Required>
+                <Default>wan</Default>
+                <Multiple>N</Multiple>
+            </interface>
+            <rtp_source type="OptionField">
+                <Required>Y</Required>
+                <Default>server</Default>
+                <OptionValues>
+                    <server>Solo desde la red del servidor</server>
+                    <any>Desde cualquier origen</any>
+                </OptionValues>
+            </rtp_source>
+            <max_hosts type="IntegerField">
+                <Required>Y</Required>
+                <Default>4096</Default>
+                <MinimumValue>1</MinimumValue>
+                <MaximumValue>65536</MaximumValue>
+                <ValidationMessage>Debe estar entre 1 y 65536.</ValidationMessage>
+            </max_hosts>
+            <debug type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </debug>
+        </general>
+        <hosts>
+            <host type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <network type="NetworkField">
+                    <Required>Y</Required>
+                    <AddressFamily>ipv4</AddressFamily>
+                    <WildcardEnabled>N</WildcardEnabled>
+                    <ValidationMessage>Introduce una IPv4 o una red IPv4 (CIDR).</ValidationMessage>
+                </network>
+                <port type="PortField">
+                    <Required>Y</Required>
+                    <Default>554</Default>
+                    <EnableWellKnown>N</EnableWellKnown>
+                    <EnableRanges>N</EnableRanges>
+                </port>
+                <description type="DescriptionField"/>
+            </host>
+        </hosts>
+        <permissions>
+            <permission type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <network type="NetworkField">
+                    <Required>Y</Required>
+                    <AddressFamily>ipv4</AddressFamily>
+                    <WildcardEnabled>N</WildcardEnabled>
+                    <ValidationMessage>Introduce una IPv4 o una red IPv4 (CIDR).</ValidationMessage>
+                </network>
+                <ports type="TextField">
+                    <Required>Y</Required>
+                    <Default>1024-65535</Default>
+                    <Mask>/^\d{1,5}(-\d{1,5})?$/</Mask>
+                    <ValidationMessage>Indica un puerto o un rango (ej. 1024-65535).</ValidationMessage>
+                </ports>
+                <description type="DescriptionField"/>
+            </permission>
+        </permissions>
+    </items>
+</model>

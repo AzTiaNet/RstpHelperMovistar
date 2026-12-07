@@ -5,6 +5,12 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
 
 jobs:
   test:
@@ -14,10 +20,88 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m unittest discover -s tests -v
-      - run: php -l src/etc/inc/plugins.inc.d/rtsphelper.inc
-      - run: find src -name '*.php' -exec php -l {} \;
-      - run: find src -name '*.xml' -exec xmllint --noout {} \;
+      - name: Tests del demonio
+        run: python -m unittest discover -s tests -v
+      - name: Sintaxis PHP
+        run: find src -name '*.php' -o -name '*.inc' | xargs -n1 php -l
+      - name: Sintaxis XML
+        run: |
+          sudo apt-get install -y -qq libxml2-utils > /dev/null
+          find src -name '*.xml' -print0 | xargs -0 xmllint --noout
+      - name: Sintaxis shell
+        run: |
+          sh -n install.sh
+          sh -n scripts/build-pkg.sh
+          sh -n src/etc/rc.d/rtsphelper
+          for f in pkg/*.sh; do sh -n "$f"; done
+      - name: Versión del tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(awk '$1=="PLUGIN_VERSION=" {print $2}' Makefile)
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "El tag ${GITHUB_REF_NAME} no coincide con PLUGIN_VERSION=$v"; exit 1; }
 
-  # PENDIENTE: empaquetado .pkg en una VM FreeBSD (misma ABI que OPNsense 26.7)
-  # y publicación como release al empujar un tag vN.N.N. Ver tools/build-pkg.sh.
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir paquete en FreeBSD
+        uses: vmactions/freebsd-vm@v1
+        env:
+          PKG_SIGNING_KEY_PEM: ${{ secrets.PKG_SIGNING_KEY }}
+        with:
+          release: '14.3'
+          envs: 'PKG_SIGNING_KEY_PEM'
+          usesh: true
+          prepare: |
+            env ASSUME_ALWAYS_YES=yes pkg bootstrap -f
+            pkg install -y git python3
+          run: |
+            git config --global --add safe.directory "$PWD"
+            if [ -n "${PKG_SIGNING_KEY_PEM:-}" ]; then
+              printf '%s\n' "$PKG_SIGNING_KEY_PEM" > /tmp/repo.key
+              chmod 600 /tmp/repo.key
+              export PKG_SIGNING_KEY=/tmp/repo.key
+            fi
+            sh scripts/build-pkg.sh "$PWD/dist/repo"
+            if [ -f /tmp/repo.key ]; then
+              openssl rsa -in /tmp/repo.key -pubout -out dist/rtsphelper.pub
+              rm -f /tmp/repo.key
+            fi
+      - name: Preparar sitio
+        run: |
+          cp install.sh dist/install.sh
+          cat > dist/index.html <<'HTML'
+          <!doctype html><meta charset="utf-8"><title>os-rtsphelper</title>
+          <h1>Repositorio pkg de os-rtsphelper</h1>
+          <p>Instalación en OPNsense (Shell como root):</p>
+          <pre>fetch -o - https://aztianet.github.io/RstpHelperMovistar/install.sh | sh</pre>
+          <p><a href="https://github.com/AzTiaNet/RstpHelperMovistar">Código fuente</a></p>
+          HTML
+          ls -R dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: os-rtsphelper
+          path: dist
+
+  publish:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: os-rtsphelper
+          path: dist
+      - name: Publicar versión en GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/repo/All/*.pkg
+          generate_release_notes: true
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - uses: actions/deploy-pages@v4
