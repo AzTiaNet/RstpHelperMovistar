@@ -1,5 +1,5 @@
 PLUGIN_NAME=		rtsphelper
-PLUGIN_VERSION=		1.1.0
+PLUGIN_VERSION=		1.1.1
 PLUGIN_REVISION=	0
 PLUGIN_COMMENT=		RTSP proxy that opens the RTP ports requested by IPTV clients
 PLUGIN_MAINTAINER=	AzTiaNet
