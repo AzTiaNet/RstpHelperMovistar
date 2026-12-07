@@ -1,11 +1,11 @@
 PLUGIN_NAME=		rtsphelper
-PLUGIN_VERSION=		1.0.2
+PLUGIN_VERSION=		1.1.0
 PLUGIN_REVISION=	0
-PLUGIN_COMMENT=		Proxy RTSP que abre los puertos RTP necesarios (IPTV Movistar y otros)
+PLUGIN_COMMENT=		RTSP proxy that opens the RTP ports requested by IPTV clients
 PLUGIN_MAINTAINER=	AzTiaNet
 PLUGIN_WWW=		https://github.com/AzTiaNet/RstpHelperMovistar
 PLUGIN_NO_ABI=		yes
 
-# Compatible con el árbol opnsense/plugins (copiar a net/rtsphelper).
-# Para el repositorio propio se usa scripts/build-pkg.sh (ver README).
+# Ready for the opnsense/plugins tree (copy to net/rtsphelper, see
+# docs/UPSTREAM.md). The self-hosted repository uses scripts/build-pkg.sh.
 .include "../../Mk/plugins.mk"

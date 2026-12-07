@@ -4,7 +4,7 @@
 # REQUIRE: NETWORKING
 # KEYWORD: shutdown
 #
-# rtsphelper_enable (bool): "YES" para arrancar el servicio
+# rtsphelper_enable (bool): set to "YES" to start the service
 
 . /etc/rc.subr
 
@@ -46,11 +46,11 @@ rtsphelper_start()
 		return 0
 	fi
 	if ! ${python} ${script} --check; then
-		echo "${name}: configuración no válida, no se arranca (ver log)."
+		echo "${name}: invalid configuration, not starting (see log)."
 		return 1
 	fi
 	echo "Starting ${name}."
-	# -r: reinicia el proceso si muere; -P: pid del supervisor
+	# -r: restart the process if it dies; -P: supervisor pid
 	/usr/sbin/daemon -f -r -R 5 -P "${pidfile}" ${python} ${script}
 }
 
@@ -66,7 +66,7 @@ rtsphelper_stop()
 		rtsphelper_running && pkill -KILL -F "${pidfile}"
 	fi
 	rm -f "${pidfile}"
-	# por si el proceso murió sin limpiar
+	# in case the process died without cleaning up
 	${python} ${script} --flush > /dev/null 2>&1
 	return 0
 }

@@ -17,8 +17,8 @@
                 <Required>Y</Required>
                 <Default>server</Default>
                 <OptionValues>
-                    <server>Solo desde la red del servidor</server>
-                    <any>Desde cualquier origen</any>
+                    <server>Only from the server network</server>
+                    <any>Any source</any>
                 </OptionValues>
             </rtp_source>
             <max_hosts type="IntegerField">
@@ -26,7 +26,7 @@
                 <Default>4096</Default>
                 <MinimumValue>1</MinimumValue>
                 <MaximumValue>65536</MaximumValue>
-                <ValidationMessage>Debe estar entre 1 y 65536.</ValidationMessage>
+                <ValidationMessage>Must be between 1 and 65536.</ValidationMessage>
             </max_hosts>
             <debug type="BooleanField">
                 <Default>0</Default>
@@ -43,7 +43,7 @@
                     <Required>Y</Required>
                     <AddressFamily>ipv4</AddressFamily>
                     <WildcardEnabled>N</WildcardEnabled>
-                    <ValidationMessage>Introduce una IPv4 o una red IPv4 (CIDR).</ValidationMessage>
+                    <ValidationMessage>Enter an IPv4 address or network (CIDR).</ValidationMessage>
                 </network>
                 <port type="PortField">
                     <Required>Y</Required>
@@ -64,13 +64,13 @@
                     <Required>Y</Required>
                     <AddressFamily>ipv4</AddressFamily>
                     <WildcardEnabled>N</WildcardEnabled>
-                    <ValidationMessage>Introduce una IPv4 o una red IPv4 (CIDR).</ValidationMessage>
+                    <ValidationMessage>Enter an IPv4 address or network (CIDR).</ValidationMessage>
                 </network>
                 <ports type="TextField">
                     <Required>Y</Required>
                     <Default>1024-65535</Default>
                     <Mask>/^\d{1,5}(-\d{1,5})?$/</Mask>
-                    <ValidationMessage>Indica un puerto o un rango (ej. 1024-65535).</ValidationMessage>
+                    <ValidationMessage>Enter a port or a port range (e.g. 1024-65535).</ValidationMessage>
                 </ports>
                 <description type="DescriptionField"/>
             </permission>

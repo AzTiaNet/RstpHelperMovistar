@@ -1,35 +1,35 @@
 <form>
     <field>
         <id>rtsphelper.general.enabled</id>
-        <label>Activar</label>
+        <label>Enable</label>
         <type>checkbox</type>
-        <help>Activa el proxy RTSP.</help>
+        <help>Enable the RTSP proxy.</help>
     </field>
     <field>
         <id>rtsphelper.general.interface</id>
-        <label>Interfaz de entrada del vídeo</label>
+        <label>Video interface</label>
         <type>dropdown</type>
-        <help>Interfaz por la que llega el vídeo (RTP) del servidor RTSP. Con Movistar es la interfaz IPTV (VLAN 2); con otros operadores suele ser la WAN.</help>
+        <help>Interface where the video (RTP) from the RTSP server arrives. For Movistar this is the IPTV interface (VLAN 2); for other providers it is usually the WAN.</help>
     </field>
     <field>
         <id>rtsphelper.general.rtp_source</id>
-        <label>Origen del vídeo permitido</label>
+        <label>Allowed video source</label>
         <type>dropdown</type>
-        <help>Por seguridad, los puertos UDP sólo se abren al tráfico que viene de la red del servidor RTSP. Elige "cualquier origen" si el vídeo llega desde otros servidores.</help>
+        <help>For security, UDP ports are only opened to traffic coming from the RTSP server network. Choose "any source" if the video is sent by other servers.</help>
         <advanced>true</advanced>
     </field>
     <field>
         <id>rtsphelper.general.max_hosts</id>
-        <label>Máximo de direcciones</label>
+        <label>Maximum addresses</label>
         <type>text</type>
-        <help>Límite de direcciones de servidor que se interceptan (una escucha por dirección). Evita sobrecargar el cortafuegos con redes muy grandes.</help>
+        <help>Maximum number of server addresses to intercept (one listener per address). Prevents overloading the firewall with very large networks.</help>
         <advanced>true</advanced>
     </field>
     <field>
         <id>rtsphelper.general.debug</id>
-        <label>Registro detallado</label>
+        <label>Verbose logging</label>
         <type>checkbox</type>
-        <help>Registra cada petición RTSP en el log del servicio.</help>
+        <help>Log every RTSP request in the service log.</help>
         <advanced>true</advanced>
     </field>
 </form>

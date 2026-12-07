@@ -2,7 +2,28 @@
 
 /*
  * Copyright (C) 2026 AzTiaNet
- * All rights reserved. BSD 2-Clause, ver LICENSE.
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ * INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+ * AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ * AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+ * OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
  */
 
 namespace OPNsense\RTSPHelper\Migrations;
@@ -11,9 +32,9 @@ use OPNsense\Base\BaseModelMigration;
 use OPNsense\Core\Config;
 
 /**
- * Importa la configuración del plugin antiguo (JGeek00/opnsense-rtsp-helper),
- * guardada en installedpackages/rtsphelper/config, o crea los servidores de
- * Movistar por defecto si no había nada.
+ * Import the settings of the legacy plugin (JGeek00/opnsense-rtsp-helper),
+ * stored in installedpackages/rtsphelper/config, or create the default
+ * Movistar servers when there is nothing to import.
  */
 class M1_0_0 extends BaseModelMigration
 {
@@ -49,7 +70,7 @@ class M1_0_0 extends BaseModelMigration
                 $node = $model->hosts->host->Add();
                 $node->network = $net;
                 $node->port = $port !== '' ? $port : '554';
-                $node->description = 'Importado del plugin anterior';
+                $node->description = 'Imported from the previous plugin';
             }
             for ($i = 1; $i <= 3; $i++) {
                 $key = "permuser{$i}";
@@ -60,7 +81,7 @@ class M1_0_0 extends BaseModelMigration
                 $node = $model->permissions->permission->Add();
                 $node->network = $value[0];
                 $node->ports = !empty($value[1]) ? $value[1] : '1024-65535';
-                $node->description = 'Importado del plugin anterior';
+                $node->description = 'Imported from the previous plugin';
             }
         }
 

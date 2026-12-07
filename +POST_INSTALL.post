@@ -1,0 +1,12 @@
+# leftovers of the legacy plugin installed by hand (JGeek00/QuentinC)
+pkill -f '/usr/local/opnsense/scripts/net/rtsphelper/rtsphelper.py' > /dev/null 2>&1
+rm -f /usr/local/www/services_rtsphelper.php /usr/local/www/status_rtsphelper.php
+rm -rf /usr/local/opnsense/scripts/net/rtsphelper
+rm -f /var/etc/rtsphelper.conf /tmp/rtsphelper.rules
+mkdir -p /usr/local/etc/rtsphelper
+if [ -f /usr/local/sbin/configctl ]; then
+	# register the plugin log (Services: RTSP Helper: Log)
+	/usr/local/sbin/configctl syslog restart > /dev/null
+	/usr/local/sbin/configctl filter reload skip_alias > /dev/null
+	/usr/local/sbin/configctl rtsphelper restart > /dev/null
+fi

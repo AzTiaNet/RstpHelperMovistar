@@ -20,7 +20,9 @@ deco (LAN) ──TCP 554──▶ pf rdr (ancla rtsphelper/hN, tag RTSPHELPER) �
 | `src/opnsense/mvc/...` | Modelo, API, formularios y vista (Servicios > RTSP Helper) |
 | `src/opnsense/mvc/.../Migrations/M1_0_0.php` | Importa la configuración del plugin antiguo o crea los servidores de Movistar |
 | `src/opnsense/service/...` | Acciones de configd y plantillas (`/usr/local/etc/rtsphelper/rtsphelper.conf`, `/etc/rc.conf.d/rtsphelper`) |
-| `pkg/*.sh`, `scripts/build-pkg.sh` | Scripts del paquete y construcción del repositorio pkg |
+| `+POST_INSTALL.post`, `+PRE_DEINSTALL.pre`, `+POST_DEINSTALL.post` | Pasos propios de instalación/desinstalación (formato de opnsense/plugins) |
+| `scripts/build-pkg.sh` | Construye el paquete (añade los pasos estándar de `plugins.mk`) y el repositorio pkg |
+| `lang/*.po`, `scripts/i18n.py`, `library/OPNsense/RTSPHelper/Translator.php` | Traducciones propias (dominio gettext `os-rtsphelper`) mientras el plugin no esté en opnsense/lang |
 
 ## Reglas pf que se generan
 
@@ -49,7 +51,7 @@ La regla `rdr-anchor` con la red delante hace que el resto del tráfico no recor
 7. **Permisos**: un puerto único (`554`) rompía el arranque; los rangos se comparaban como texto (`"999" > "1024"`); sin permisos no funcionaba nada en silencio. Ahora rangos numéricos y, si no hay permisos, se permiten IPs privadas.
 8. **CPU**: bucle con `sleep(0.0001)` y estructuras compartidas entre instancias. Ahora un único bucle de eventos.
 9. **Reglas de filtrado al final** (*tail*): «Bloquear redes privadas» en la interfaz IPTV descartaba el vídeo antes. Ahora el ancla de filtrado va al principio.
-10. **Página antigua frágil**: guardaba `config` pero leía `config[0]` (sólo funcionaba tras recargar la configuración), sólo con 10 servidores y 3 permisos, sin registro (todo a `print`). Ahora MVC con listas ilimitadas y log propio en Servicios > RTSP Helper > Registro.
+10. **Página antigua frágil**: guardaba `config` pero leía `config[0]` (sólo funcionaba tras recargar la configuración), sólo con 10 servidores y 3 permisos, sin registro (todo a `print`). Ahora MVC con listas ilimitadas y log propio en Servicios > RTSP Helper > Log.
 11. **Cámaras de la LAN interceptadas**: sólo se redirigen las redes de servidores configuradas, y nunca el tráfico que entra por la interfaz IPTV.
 12. **Instalación a mano** sin actualizaciones ni desinstalación. Ahora paquete `os-rtsphelper` en un repositorio pkg.
 

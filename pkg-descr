@@ -1,6 +1,6 @@
-Proxy RTSP para OPNsense. Intercepta las conexiones RTSP de los clientes
-de la LAN hacia los servidores configurados (por ejemplo el vídeo bajo
-demanda y las grabaciones de Movistar IPTV) y abre, sólo mientras dura la
-sesión, los puertos UDP que el cliente pide para recibir el vídeo.
+RTSP helper for OPNsense. It intercepts RTSP connections from LAN clients
+to the configured servers (for example video on demand and recordings of
+Movistar IPTV in Spain), forwards them unchanged and opens, only while the
+session lasts, the UDP ports the client asks for to receive the video.
 
 WWW: https://github.com/AzTiaNet/RstpHelperMovistar

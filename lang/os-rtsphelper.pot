@@ -1,0 +1,188 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: os-rtsphelper\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: scripts/i18n.py
+msgid "A value is required."
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "Active sessions"
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "Allowed clients"
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Allowed video source"
+msgstr ""
+
+#: src/opnsense/mvc/app/models/OPNsense/RTSPHelper/RTSPHelper.xml
+msgid "Any source"
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "Client"
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogPermission.xml
+msgid "Client or network"
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogHost.xml
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogPermission.xml
+msgid "Description"
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "Edit allowed client"
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "Edit RTSP server"
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Enable"
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Enable the RTSP proxy."
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogHost.xml
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogPermission.xml
+msgid "Enabled"
+msgstr ""
+
+#: src/opnsense/mvc/app/models/OPNsense/RTSPHelper/RTSPHelper.xml
+msgid "Enter a port or a port range (e.g. 1024-65535)."
+msgstr ""
+
+#: src/opnsense/mvc/app/models/OPNsense/RTSPHelper/RTSPHelper.xml
+msgid "Enter an IPv4 address or network (CIDR)."
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "For security, UDP ports are only opened to traffic coming from the RTSP server network. Choose \"any source\" if the video is sent by other servers."
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "If the list is empty, any client with a private IP address may use ports 1024-65535."
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Interface where the video (RTP) from the RTSP server arrives. For Movistar this is the IPTV interface (VLAN 2); for other providers it is usually the WAN."
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogHost.xml
+msgid "IP address or network (CIDR) of the RTSP servers, e.g. 172.26.85.0/24. Only connections to these addresses are intercepted, so cameras on your network are not affected."
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogPermission.xml
+msgid "IP address or network of the clients (set-top boxes) allowed to use the service, e.g. 192.168.1.0/24."
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Log every RTSP request in the service log."
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Maximum addresses"
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Maximum number of server addresses to intercept (one listener per address). Prevents overloading the firewall with very large networks."
+msgstr ""
+
+#: src/opnsense/mvc/app/models/OPNsense/RTSPHelper/RTSPHelper.xml
+msgid "Must be between 1 and 65536."
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "No active sessions."
+msgstr ""
+
+#: scripts/i18n.py
+msgid "None"
+msgstr ""
+
+#: src/opnsense/mvc/app/models/OPNsense/RTSPHelper/RTSPHelper.xml
+msgid "Only from the server network"
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "Only RTSP connections to these addresses are intercepted. Each address uses a local listener: avoid networks larger than /20."
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "Open UDP ports"
+msgstr ""
+
+#: scripts/i18n.py
+msgid "Option [%s] not in list."
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogHost.xml
+msgid "Port"
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogPermission.xml
+msgid "Port or port range these clients may ask to open (e.g. 1024-65535)."
+msgstr ""
+
+#: src/opnsense/mvc/app/models/OPNsense/RTSPHelper/RTSPHelper.php
+msgid "Ports must be between 1 and 65535."
+msgstr ""
+
+#: src/etc/inc/plugins.inc.d/rtsphelper.inc
+msgid "RTSP Helper"
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogHost.xml
+msgid "RTSP port of the server (usually 554)."
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "RTSP servers"
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "Server"
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogHost.xml
+msgid "Server or network"
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "Settings"
+msgstr ""
+
+#: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
+msgid "Since"
+msgstr ""
+
+#: src/opnsense/mvc/app/models/OPNsense/RTSPHelper/RTSPHelper.php
+msgid "The enabled networks add up to %d addresses and the maximum is %d. Use smaller networks or raise the maximum in Settings."
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogPermission.xml
+msgid "UDP ports"
+msgstr ""
+
+#: scripts/i18n.py
+msgid "Validation failed."
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Verbose logging"
+msgstr ""
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Video interface"
+msgstr ""
