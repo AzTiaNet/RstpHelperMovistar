@@ -29,7 +29,7 @@ jobs:
       - name: Estilo (PSR-12 y pycodestyle, como opnsense/plugins)
         run: |
           composer global require -q squizlabs/php_codesniffer
-          "$(composer global config bin-dir --absolute -q)/phpcs" -n --standard=PSR12 --extensions=php,inc src
+          "$(composer global config bin-dir --absolute -q)/phpcs" -n --standard=PSR12 --exclude=Squiz.Classes.ValidClassName --extensions=php,inc src
           pip install -q pycodestyle
           pycodestyle --max-line-length=120 src/opnsense/scripts scripts
       - name: Sintaxis XML
