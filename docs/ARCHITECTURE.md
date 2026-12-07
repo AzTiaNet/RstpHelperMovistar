@@ -19,7 +19,7 @@ deco (LAN) ──TCP 554──▶ pf rdr (ancla rtsphelper/hN, tag RTSPHELPER) �
 | `src/etc/inc/plugins.inc.d/rtsphelper.inc` | Registro del servicio, anclas pf (`rdr` y filtro en *head*) y log propio |
 | `src/opnsense/mvc/...` | Modelo, API, formularios y vista (Servicios > RTSP Helper) |
 | `src/opnsense/mvc/.../Migrations/M1_0_0.php` | Importa la configuración del plugin antiguo o crea los servidores de Movistar |
-| `src/opnsense/service/...` | Acciones de configd y plantillas (`/usr/local/etc/rtsphelper/rtsphelper.conf`, `/etc/rc.conf.d/rtsphelper`) |
+| `src/opnsense/service/...` | Acciones de configd y plantillas (`/usr/local/etc/rtsphelper/rtsphelper.conf`, `/etc/rc.conf.d/rtsphelper` y el filtro de syslog-ng que manda el programa `rtsphelper` a `/var/log/rtsphelper/`) |
 | `+POST_INSTALL.post`, `+PRE_DEINSTALL.pre`, `+POST_DEINSTALL.post` | Pasos propios de instalación/desinstalación (formato de opnsense/plugins) |
 | `scripts/build-pkg.sh` | Construye el paquete (añade los pasos estándar de `plugins.mk`) y el repositorio pkg |
 | `lang/*.po`, `scripts/i18n.py`, `library/OPNsense/RTSPHelper/Translator.php` | Traducciones propias (dominio gettext `os-rtsphelper`) mientras el plugin no esté en opnsense/lang |
