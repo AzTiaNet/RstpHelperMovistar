@@ -13,6 +13,8 @@ if [ -f /usr/local/etc/rc.configure_plugins ]; then echo "Reloading plugin confi
 if [ -f /usr/local/sbin/configctl ]; then
 	echo -n "Reloading template OPNsense/RTSPHelper: "
 	/usr/local/sbin/configctl template reload OPNsense/RTSPHelper
+	# registra el log propio (Servicios > RTSP Helper > Registro)
+	/usr/local/sbin/configctl syslog restart > /dev/null
 	/usr/local/sbin/configctl filter reload skip_alias > /dev/null
 	/usr/local/sbin/configctl rtsphelper restart > /dev/null
 fi
