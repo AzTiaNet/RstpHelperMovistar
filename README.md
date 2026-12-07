@@ -30,6 +30,7 @@ Las nuevas versiones llegan como cualquier otro plugin: **Sistema > Firmware > A
 
 - **Ajustes**
   - *Interfaz de entrada del vídeo*: la interfaz por la que llega el RTP. Con Movistar, la interfaz IPTV (VLAN 2); con otros operadores, normalmente la WAN.
+  - *Detectar los servidores automáticamente*: en vez de usar la lista de servidores, toma como servidores RTSP (puerto 554) todas las redes que la tabla de rutas manda por la interfaz de vídeo (con Movistar, la ruta estática a `172.26.0.0/16` por la puerta de enlace IPTV). Revisa las rutas cada minuto. Si no hay ninguna ruta por esa interfaz, avisa en el registro. Desactivado por defecto mientras se prueba en OPNsense reales.
   - *Origen del vídeo permitido* (avanzado): por defecto sólo se acepta vídeo desde la red del servidor RTSP.
 - **Servidores RTSP**: IP o red de los servidores. Vienen precargadas las de Movistar (`172.26.85.0/24` y `172.26.86.0/23`, puerto 554). Sólo se intercepta el tráfico hacia estas redes, así que las cámaras de tu LAN no se ven afectadas. Cada dirección usa una escucha local: evita redes mayores de /20 (límite configurable).
 - **Clientes permitidos**: qué decos pueden usarlo y qué puertos UDP pueden pedir. Vacío = cualquier IP privada, puertos 1024-65535.

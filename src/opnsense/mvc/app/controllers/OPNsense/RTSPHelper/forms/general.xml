@@ -12,6 +12,12 @@
         <help>Interface where the video (RTP) from the RTSP server arrives. For Movistar this is the IPTV interface (VLAN 2); for other providers it is usually the WAN.</help>
     </field>
     <field>
+        <id>rtsphelper.general.auto_detect</id>
+        <label>Detect servers automatically</label>
+        <type>checkbox</type>
+        <help>Use as RTSP servers (port 554) every network that the routing table sends through the video interface, for example a static route to 172.26.0.0/16 via the IPTV gateway. The RTSP servers list below is then ignored. Connections to addresses that do not leave through that interface, such as local IP cameras, are not intercepted.</help>
+    </field>
+    <field>
         <id>rtsphelper.general.rtp_source</id>
         <label>Allowed video source</label>
         <type>dropdown</type>

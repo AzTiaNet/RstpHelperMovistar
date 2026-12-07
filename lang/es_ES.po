@@ -40,6 +40,10 @@ msgstr "Cliente o red"
 msgid "Description"
 msgstr "Descripción"
 
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Detect servers automatically"
+msgstr "Detectar los servidores automáticamente"
+
 #: src/opnsense/mvc/app/views/OPNsense/RTSPHelper/index.volt
 msgid "Edit allowed client"
 msgstr "Editar cliente permitido"
@@ -176,6 +180,10 @@ msgstr "Las redes activas suman %d direcciones y el máximo es %d. Usa redes má
 #: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/dialogPermission.xml
 msgid "UDP ports"
 msgstr "Puertos UDP"
+
+#: src/opnsense/mvc/app/controllers/OPNsense/RTSPHelper/forms/general.xml
+msgid "Use as RTSP servers (port 554) every network that the routing table sends through the video interface, for example a static route to 172.26.0.0/16 via the IPTV gateway. The RTSP servers list below is then ignored. Connections to addresses that do not leave through that interface, such as local IP cameras, are not intercepted."
+msgstr "Usa como servidores RTSP (puerto 554) todas las redes que la tabla de rutas envía por la interfaz de vídeo, por ejemplo una ruta estática a 172.26.0.0/16 por la puerta de enlace de IPTV. En ese caso se ignora la lista de servidores RTSP de abajo. Las conexiones a direcciones que no salen por esa interfaz, como las cámaras IP locales, no se interceptan."
 
 #: scripts/i18n.py
 msgid "Validation failed."
